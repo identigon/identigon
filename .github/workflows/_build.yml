@@ -48,10 +48,11 @@ jobs:
 
       # gitleaks-system scans staged changes only, which is nothing in CI, so it is skipped from the
       # hook run and gitleaks scans the change's commits directly instead. Not the whole history:
-      # alterego's frozen test vectors are public hex values that trip generic-api-key.
+      # alterego's frozen test vectors are public hex values that trip generic-api-key. check-pii
+      # also reads only the staged diff, and its patterns are on each committer's machine.
       - name: Hooks (all files)
         env:
-          SKIP: spotless-apply,compile,gitleaks-system
+          SKIP: spotless-apply,compile,gitleaks-system,check-pii
         run: prek run --all-files --show-diff-on-failure
 
       - name: Secret scan (this change's commits)
@@ -63,7 +64,7 @@ jobs:
           status=0
           for sha in $(git rev-list --no-merges "${{ steps.range.outputs.range }}"); do
             git log -1 --format=%B "$sha" > .git/COMMIT_MSG_CHECK
-            if ! prek run conventional-pre-commit --hook-stage commit-msg \
+            if ! prek run lint-commit-msg --hook-stage commit-msg \
                 --commit-msg-filename .git/COMMIT_MSG_CHECK; then
               echo "::error::Commit $sha does not follow Conventional Commits"
               status=1

@@ -24,29 +24,52 @@ repos:
 
       # SpotBugs and the test suite are intentionally omitted - too slow for a commit hook; run in CI.
 
-      # Formatter, not linter - complements markdownlint-cli2 below (Prettier doesn't catch
-      # MD024/MD032/MD060 and friends; markdownlint-cli2's MD013 has no auto-fix). `local`, not
-      # `pre-commit/mirrors-prettier`: that mirror is stale (v3.1.0), so pinning the exact version
-      # via npx instead.
-      #
-      # Config lives in .prettierrc.json, not flags here. printWidth there MUST match MD013's own
-      # line_length in .markdownlint-cli2.jsonc - change one, change both. proseWrap: "always" is
-      # load-bearing: Prettier's default (proseWrap: "preserve") never rewraps prose at all.
-      # embeddedLanguageFormatting: "off" is separately load-bearing: Prettier's default ("auto")
-      # reformats recognised-language content inside fenced code blocks too, which corrupts this
-      # repo's YAML policy examples (dropped keys, emptied `{ }` blocks).
-      #
-      # `*emphasis*` becomes `_emphasis_` on first run and forever after - no config option to
-      # avoid it.
-      - id: prettier-markdown
-        name: Prettier (auto-format Markdown)
-        language: system
-        entry: npx --yes prettier@3.9.6 --write
-        pass_filenames: true
-        types: [markdown]
-        # One npx at a time: parallel batches racing to fill a cold npx cache left Prettier's own
-        # index.mjs truncated in CI ("SyntaxError: Unexpected end of input").
-        require_serial: true
+  # The owner's shared hooks (ADR-0036). format-markdown (Prettier) and lint-markdown
+  # (markdownlint-cli2) carry their own config: prose wrapped at 100 columns, code blocks left
+  # alone, and markdownlint's default rules. format-markdown runs first, since lint-markdown can't
+  # fix long lines; .prettierignore keeps it off the generated decisions index. lint-commit-msg
+  # applies commitlint's Conventional Commits rules unchanged, lower-case subject included.
+  # sh-scripts-are-posix fails a `.sh` file whose shebang names Bash, since shellcheck (below)
+  # trusts the shebang; name a Bash script `.bash`. check-pii rejects personal details in the
+  # staged diff and the commit message; CI skips it, since its patterns are on each committer's
+  # machine. Its skips cover the made-up and third-party personal data a pseudonymisation project
+  # tests with (the vendored benchmark databases, addresses in test sources, the quickstart's
+  # seed data, a research note's sample names), and the owner's name and handle where they belong
+  # (the licences, the decisions index, a doc-kit link, a gitleaks fingerprint naming an old
+  # package). check-pii-files and check-pii-history run by hand:
+  # `prek run --stage manual check-pii-files --all-files`, and the same for check-pii-history.
+  - repo: https://github.com/dconneely/hooks
+    rev: e9bbf7281329b0bc3d8a3ee3864b932d1f7c2cc4 # frozen: v0.3.0
+    hooks:
+      - id: lint-commit-msg
+      - id: format-markdown
+      - id: lint-markdown
+      - id: sh-scripts-are-posix
+      - &check-pii
+        id: check-pii
+        args:
+          - --skip-line
+          - 'incognito/src/test/resources/benchmarks/.+:.'
+          - --skip-line
+          - '(alterego|incognito)/src/test/java/.+:@'
+          - --skip-line
+          - 'quickstart/seed-data\.sql:@mailbox\.test'
+          - --skip-line
+          - 'docs/research/0001-alterego-dictionaries\.md:[A-Z][a-z]+, Smith, Mrs'
+          - --skip-line
+          - '(alterego/)?LICENCE|alterego/src/main/resources/dictionaries/LICENCES/MIT\.txt:^Copyright \(c\) [0-9]{4} [A-Z][a-z]+ [A-Z][a-z]+$'
+          - --skip-line
+          - 'docs/decisions/README\.md:^\| \[ADR-[0-9]{4}\]'
+          - --skip-line
+          - 'docs/decisions/[^/]+\.md:github\.com/[a-z]+/doc-kit/'
+          - --skip-line
+          - '\.gitleaksignore:io/github/[a-z]+/alterego/'
+      - <<: *check-pii
+        id: check-pii-msg
+      - <<: *check-pii
+        id: check-pii-files
+      - <<: *check-pii
+        id: check-pii-history
 
   # Secret scanning - apt for a privacy pipeline (alterego/incognito) and its authoring CLI
   # (effigies).
@@ -102,14 +125,6 @@ repos:
             .*\.bat$
           )
 
-  # Line-length gate only (see .markdownlint-cli2.jsonc) - catches >100-column Markdown, doesn't
-  # fix it; MD013 has no auto-fix in any markdownlint implementation. Needs the Node-language hook
-  # specifically, not the Ruby mdl gem: prek's Ruby support has no Windows auto-install path.
-  - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.23.2
-    hooks:
-      - id: markdownlint-cli2
-
   # quickstart/run-quickstart.sh is POSIX shell authored on Windows without Linux/macOS testing -
   # shellcheck catches the GNU-isms that would fail there. Python-packaged (shellcheck-py), not
   # the Docker variant - no separate binary install needed.
@@ -154,11 +169,6 @@ repos:
         entry: '^## Status$'
         files: ^docs/decisions/
 
-      # quickstart/run-quickstart.sh declares #!/bin/sh precisely so shellcheck (above) checks it
-      # against POSIX rules - a bash-only construct slipped in under that same shebang would defeat
-      # the whole point silently, since shellcheck itself just trusts whatever dialect the shebang
-      # claims. A script that genuinely needs bash is free to exist; it just has to be named .bash
-      # instead, so shellcheck checks it against the rules its name actually promises.
       # A literal NUL byte makes git classify a source file as binary, hiding every later diff of
       # it from review. Write "\0" instead.
       - id: no-nul-bytes-in-source
@@ -166,26 +176,3 @@ repos:
         language: pygrep
         entry: '\x00'
         files: \.(java|kts|toml|md|ya?ml|sql|py|sh|ps1)$
-
-      - id: sh-scripts-are-posix
-        name: ".sh scripts must not declare a bash shebang (use .bash for bash-specific scripts)"
-        language: pygrep
-        entry: '^#!.*\bbash\b'
-        files: \.sh$
-
-  # Conventional Commits, on the commit-msg stage. Python rather than the Node commitlint hook: no
-  # config file, no additional_dependencies, and nothing compiled - matters on Windows, where
-  # Smart App Control blocks locally built binaries.
-  #
-  # No `args:` - left at the hook's own built-in default type list (build, chore, ci, docs, feat,
-  # fix, perf, refactor, revert, style, test), shared across every pre-commit-managed repo in this
-  # workspace rather than a repo-specific subset: one fewer list to keep in sync.
-  #
-  # This checks the *shape* of a subject, not whether the type is the right one: `docs:` on a
-  # change to alterego/ passes and is still wrong. It also accepts `Feat:` - there is no
-  # case-sensitivity option, and --strict only blocks fixup and merge commits.
-  - repo: https://github.com/compilerla/conventional-pre-commit
-    rev: v4.4.0
-    hooks:
-      - id: conventional-pre-commit
-        stages: [commit-msg]

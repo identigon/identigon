@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-09-03
+date: 2026-11-28
 decision-makers: David Conneely
 ---
 
@@ -44,15 +44,11 @@ list-marker consistency) and a linter (structural rules Prettier doesn't check a
 duplicate headings, `MD032` list spacing, `MD060` table style, and the rest of the enabled default
 rule set) are different jobs, and both stay.
 
-Wired as a `local` pre-commit hook (`npx --yes prettier@3.9.6 --write`), not the
-`pre-commit/mirrors-prettier` repo: that mirror is stale (its newest stable tag is `v3.1.0`, several
-minor versions behind Prettier's own release line), so this pins the exact version directly via
-`npx`, the same pattern already used for every other `npx`-invoked tool in this repo's own tooling
-(`markdownlint-cli2` included, though that one _also_ has a maintained pre-commit mirror to pin via
-`rev:` - Prettier does not, which is exactly why this repo's own version-pinning discipline has to
-be applied by hand here instead of delegated to a mirror). Scoped to `*.md` only, matching
-`identigon.github.io`'s own scoping - this repo's Java/Kotlin/YAML files are untouched by Spotless's
-own remit already.
+Wired through the owner's shared `format-markdown` and `lint-markdown` hooks, which pin both tools'
+versions and carry their config: `proseWrap: "always"`, `printWidth: 100` and
+`embeddedLanguageFormatting: "off"` for Prettier, and markdownlint's default rule set with lines up
+to 100 columns. Scoped to `*.md` only, matching `identigon.github.io`, which uses the same hooks -
+this repo's Java/Kotlin/YAML files are untouched by Spotless's own remit already.
 
 ### Consequences
 
@@ -64,12 +60,10 @@ own remit already.
 - Bad, because every existing `*word*` in the repo's ~59 tracked Markdown files becomes `_word_` in
   one bulk reformat commit - a large diff with no semantic content, reviewed as such rather than
   read line by line.
-- Bad, because Prettier's own version now has to be bumped by hand in `.pre-commit-config.yaml` when
-  it drifts, rather than via the shared `gradle/libs.versions.toml` catalog (which only
-  Gradle-resolved dependencies go through) or a pinned mirror `rev:` (unavailable here, per above).
+- Bad, because the tools' versions are bumped in the shared hooks repository and reach this repo
+  through its pinned `rev:`, rather than via the `gradle/libs.versions.toml` catalog (which only
+  Gradle-resolved dependencies go through).
 - Neutral: table cells also get alignment padding (`| a | b |` -> `| a   | b   |`) as a side effect
   of the same bulk reformat - cosmetic, and not a decision point of its own.
-- Good, because the same `embeddedLanguageFormatting: "off"` fix was mirrored into
-  `identigon.github.io`'s own `.prettierrc.json` once found here - that repo's Prettier hook
-  (pre-existing, unrelated to this decision) had the same unset default and the same class of YAML
-  content at risk, even though its current examples happen not to trigger the corruption.
+- Good, because `embeddedLanguageFormatting: "off"` is in the shared config, so
+  `identigon.github.io`, which has the same class of YAML content at risk, gets it too.
