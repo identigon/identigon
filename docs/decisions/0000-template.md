@@ -23,12 +23,14 @@ Rules - absolute:
   decisions index, if the repository keeps one.
 - Every other change needs the owner's explicit permission, asked for first: proposed -> accepted
   (accepting), proposed -> rejected (rejecting), accepted -> proposed (reopening to change it),
-  accepted -> deprecated (deprecating), and deleting a record of any status.
+  accepted -> deprecated (deprecating), and deleting a record of any status. Being told a record
+  was agreed or settled is not that permission.
 - On accepting, rejecting or deprecating, set decision-makers (their name) and date (today), then
   commit.
 - Any change to the words of an accepted record, however small - a wrong path, command or citation
   included - needs reopening and accepting. Only formatting applied by a tool, which alters no word,
-  is not a change.
+  is not a change. Permission to fix a link, path or citation that a move made untrue covers
+  reopening the record, the fix and accepting it again.
 - If the owner rejects a change to a reopened record, restore its last accepted version instead of
   marking it rejected.
 

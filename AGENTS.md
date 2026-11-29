@@ -54,31 +54,23 @@ bind. The rules for changing one are in `docs/decisions/0000-template.md`.
 
 ## Documentation
 
-`DOC-MAP.md` says which file a fact belongs in. Read it first.
-
-Tense settles disagreements:
-
-- `docs/spec/README.md` - present tense: what the system does now.
-- `CHANGELOG.md` - past tense: what changed, never what's true today.
-- `docs/plan/README.md` - intent: nothing in it exists yet.
-- `docs/decisions/` - why: decision records; only `accepted` ones bind.
+Read `DOC-MAP.md` first; it says where each fact belongs.
 
 Before you edit:
 
-- Change the specification because behaviour changed, never because it'd read better. Purpose and
-  scope aren't yours to revise.
+- Change the specification only to match behaviour, and tell the owner. Purpose and scope aren't
+  yours to revise.
+- Log each user-visible change in `CHANGELOG.md`, under `## [Unreleased]`, as you make it.
 - You may create a decision record as `proposed`, copying `docs/decisions/0000-template.md` rather
   than an existing record, and change a `proposed` one. **Accepting, rejecting, reopening
   (`accepted` to `proposed`), deprecating and deleting a record each need the owner's explicit
-  permission, asked for first.** This is absolute.
-- On accepting, set `decision-makers` and `date`, then commit. A rejected change to a reopened
-  record is undone by restoring its accepted version.
-- Cite records as `ADR-NNNN`, and fix every citation a change makes untrue in the same commit.
-- After creating or changing a record, run `sh tools/doc-kit-index-decisions.sh` to regenerate
-  `docs/decisions/README.md`.
-- Delete finished `docs/plan/README.md` entries; don't mark them done.
-- **Write the least that is true.** No history or account of how you got there, in documents or code
-  comments - the map says where those go.
+  permission, asked for first; being told one was agreed or settled is not that permission. Changing
+  any word of an accepted record, a path included, means reopening it.** This is absolute.
+- On accepting, set `decision-makers` and `date`. Undo a rejected change to a reopened record by
+  restoring its accepted version.
+- After creating or changing a record, run `sh tools/doc-kit-index-decisions.sh` to regenerate the
+  decisions index, if kept.
+- Delete finished plan entries; don't mark them done.
 - Adding a document means updating `DOC-MAP.md` in the same commit.
 
 ## Build and test

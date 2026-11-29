@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-11-17
+date: 2026-11-29
 decision-makers: David Conneely
 ---
 
@@ -15,21 +15,21 @@ the map's property sets closed, and made accepted decision records amendable by 
 map and templates no longer matched the kit's current structure, and the old `AGENTS.md` rule that
 accepted records are immutable conflicted with the new record rules.
 
-The structure comes from doc-kit v0.10.0. Its decision records, which give the reasons for each
-rule, are at `https://github.com/dconneely/doc-kit/tree/v0.10.0/docs/decisions`.
+The structure comes from doc-kit v0.14.3. Its decision records, which give the reasons for each
+rule, are at `https://github.com/dconneely/doc-kit/tree/v0.14.3/docs/decisions`.
 
 ## Considered Options
 
-- Adopt doc-kit 0.10.0's structure, preserving this repository's documented deviations.
+- Adopt doc-kit's structure, preserving this repository's documented deviations.
 - Keep the pre-0.5.0 structure and the old map, plan, specification and record rules.
-- Adopt 0.10.0 and flatten the repository's custom structure into the kit's monorepo default.
+- Adopt doc-kit and flatten the repository's custom structure into the kit's monorepo default.
 
 ## Decision Outcome
 
-Chosen option: "Adopt doc-kit 0.10.0's structure, preserving this repository's documented
-deviations", because repeated agent sessions need one map that matches the files on disk and one set
-of current record rules, while the repository's three-module documentation and specification tree
-are recorded in ADR-0032, its site coverage in ADR-0033, and its lockstep release model in ADR-0024.
+Chosen option: "Adopt doc-kit's structure, preserving this repository's documented deviations",
+because repeated agent sessions need one map that matches the files on disk and one set of current
+record rules, while the repository's three-module documentation and specification tree are recorded
+in ADR-0032, its site coverage in ADR-0033, and its lockstep release model in ADR-0024.
 
 Deviations from the kit:
 
@@ -60,14 +60,14 @@ Deviations from the kit:
 ### Consequences
 
 - Good, because every fact has one home, and `DOC-MAP.md` says which.
-- Good, because the map's tense, mutability and audience values are a closed set, so near-duplicates
-  cannot drift in.
+- Good, because the map's content, mutability and audience values are a closed set, so
+  near-duplicates cannot drift in.
 - Good, because accepted records are current answers that can be amended, rather than immutable
   documents that force a second record for every correction.
 - Good, because acceptance is recorded by the record's own status, decision-makers and date; there
   is no separate approval text to keep in sync.
 - Bad, because the owner's words at acceptance are not recorded.
-- Good, because the paths match doc-kit 0.10.0, so its checker and index generator apply directly.
+- Good, because the paths match doc-kit's, so its checker and index generator apply directly.
 - Bad, because the map must name every documentation file, and someone has to keep it so.
 - Bad, because the site repository's README and AGENTS still link to the old paths until that
   repository is changed separately.
@@ -75,4 +75,4 @@ Deviations from the kit:
 
 ## Confirmation
 
-`sh tools/doc-kit-check.sh` passes from the repository root.
+`prek run doc-kit-check --all-files` passes.

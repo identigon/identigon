@@ -108,14 +108,14 @@ boolean discloses nothing about anyone.
 
 Relational coherence is Incognito's job: primary keys become fresh surrogates and foreign keys are
 rewritten to the same mapping ([key translation]); related dates shift by one shared, salt-keyed
-delta per entity so parent-child windows and orderings survive ([coherent jitter][adr5]);
-denormalised attributes are resolved from their root ancestor's fabricated value ([inherited
-attributes][adr7]); and cyclic / self-referential foreign keys load via a placeholder plus a
-second-pass update ([cyclic FKs][adr6]).
+delta per entity so parent-child windows and orderings survive ([coherent jitter]); denormalised
+attributes are resolved from their root ancestor's fabricated value ([inherited attributes]); and
+cyclic / self-referential foreign keys load via a placeholder row plus a second-pass update step
+([cyclic FKs]).
 
-[adr5]: ../docs/decisions/0018-coherent-temporal-jitter.md
-[adr6]: ../docs/decisions/0019-cyclic-fk-two-pass-load.md
-[adr7]: ../docs/decisions/0020-inherited-attribute-root-ancestor.md
+[coherent jitter]: ../docs/decisions/0018-coherent-temporal-jitter.md
+[cyclic FKs]: ../docs/decisions/0019-cyclic-fk-two-pass-load.md
+[inherited attributes]: ../docs/decisions/0020-inherited-attribute-root-ancestor.md
 [key translation]: ../docs/spec/incognito.md
 
 ## Fail-closed by design

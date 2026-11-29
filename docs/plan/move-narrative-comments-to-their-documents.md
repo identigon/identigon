@@ -5,8 +5,8 @@ subproject Gradle scripts, are done. Delete once the rest is done.
 
 ## 1. The rule
 
-`DOC-MAP.md` files a sentence by its tense. Code comments should state what the code does and why,
-**now**. Three other kinds of sentence keep turning up in comments instead:
+`DOC-MAP.md` files a sentence by the kind of sentence it is. Code comments should state what the
+code does and why, **now**. Three other kinds of sentence keep turning up in comments instead:
 
 - **"X used to be Y"** - history. It belongs in `CHANGELOG.md` (usually already there) or the commit
   message, and should be deleted or rewritten in present tense ("without this check, ...").
