@@ -39,7 +39,7 @@ repos:
   # package). check-pii-files and check-pii-history run by hand:
   # `prek run --stage manual check-pii-files --all-files`, and the same for check-pii-history.
   - repo: https://github.com/dconneely/hooks
-    rev: e9bbf7281329b0bc3d8a3ee3864b932d1f7c2cc4 # frozen: v0.3.0
+    rev: e448c9d8157c882c76c152deecb4bdf5007a58b6 # frozen: v0.3.1
     hooks:
       - id: lint-commit-msg
       - id: format-markdown
