@@ -150,25 +150,22 @@ repos:
         stages: [manual]
         args: [--no-progress, --method, get, --max-concurrency, "4"]
 
-  # Drift guards, not formatting - markdownlint-cli2 above catches structural rules, these catch a
-  # narrower semantic one: an ADR's status casing/shape drifting from the MADR convention every
-  # record here already follows (lowercase `status:` values, no Nygard-style "## Status" section).
+  # The documentation kit's structure check and its three pattern checks on decision records and
+  # banners, pinned to the release the adoption record (ADR-0038) names. CI skips doc-kit-check
+  # (.github/workflows/_build.yml): the map names files in the sibling identigon.github.io
+  # repository, which CI does not check out.
+  - repo: https://github.com/dconneely/doc-kit
+    rev: ad85be80ae5897662e9d5547730635720b9624e3 # frozen: v0.14.3
+    hooks:
+      - id: doc-kit-check
+      - id: lowercase-adr-status
+      - id: no-nygard-status-section
+      - id: no-template-banner
+
   # `language: pygrep` is built into pre-commit/prek - a cross-platform grep whose `entry` is a
   # Python regex, failing when a file MATCHES (case-sensitive by default).
   - repo: local
     hooks:
-      - id: lowercase-adr-status
-        name: "ADR statuses are lowercase (MADR spelling)"
-        language: pygrep
-        entry: 'Superseded by ADR-|`(Accepted|Proposed|Rejected)`'
-        files: ^docs/decisions/
-
-      - id: no-nygard-status-section
-        name: "Records use MADR front-matter, not a Status section"
-        language: pygrep
-        entry: '^## Status$'
-        files: ^docs/decisions/
-
       # A literal NUL byte makes git classify a source file as binary, hiding every later diff of
       # it from review. Write "\0" instead.
       - id: no-nul-bytes-in-source

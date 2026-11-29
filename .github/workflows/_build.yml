@@ -50,9 +50,11 @@ jobs:
       # hook run and gitleaks scans the change's commits directly instead. Not the whole history:
       # alterego's frozen test vectors are public hex values that trip generic-api-key. check-pii
       # also reads only the staged diff, and its patterns are on each committer's machine.
+      # doc-kit-check is skipped because the map names files in the sibling identigon.github.io
+      # repository, which this job does not check out; run it locally.
       - name: Hooks (all files)
         env:
-          SKIP: spotless-apply,compile,gitleaks-system,check-pii
+          SKIP: spotless-apply,compile,gitleaks-system,check-pii,doc-kit-check
         run: prek run --all-files --show-diff-on-failure
 
       - name: Secret scan (this change's commits)
