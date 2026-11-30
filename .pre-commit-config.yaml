@@ -27,8 +27,8 @@ repos:
   # The owner's shared hooks (ADR-0036). format-markdown (Prettier) and lint-markdown
   # (markdownlint-cli2) carry their own config: prose wrapped at 100 columns, code blocks left
   # alone, and markdownlint's default rules. format-markdown runs first, since lint-markdown can't
-  # fix long lines; .prettierignore keeps it off the generated decisions index. lint-commit-msg
-  # applies commitlint's Conventional Commits rules unchanged, lower-case subject included.
+  # fix long lines. lint-commit-msg applies commitlint's Conventional Commits rules unchanged,
+  # lower-case subject included.
   # sh-scripts-are-posix fails a `.sh` file whose shebang names Bash, since shellcheck (below)
   # trusts the shebang; name a Bash script `.bash`. check-pii rejects personal details in the
   # staged diff and the commit message; CI skips it, since its patterns are on each committer's
