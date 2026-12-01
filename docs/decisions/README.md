@@ -38,6 +38,7 @@ Index of decision records. Only **accepted** records bind.
 | [ADR-0028](0028-publish-effigies-runnable-jar.md)                           | 2026-11-17 | David Conneely | Publish the effigies runnable jar somewhere a user can download it                               | -                                            |
 | [ADR-0029](0029-declared-direct-id-strategy.md)                             | 2026-08-31 | David Conneely | Declared `directIdStrategy` for `DIRECT_ID`, not an automatic default                            | -                                            |
 | [ADR-0030](0030-standalone-jar-assembly-back-in-effigies.md)                | 2026-09-01 | David Conneely | Standalone jar assembly lives in effigies, not the root project                                  | -                                            |
+| [ADR-0031](0031-declared-direct-id-strategy-for-quasi-id-synthesise.md)     | 2026-12-01 | David Conneely | Declared `directIdStrategy` for character-type `QUASI_ID` `SYNTHESISE`, not a silent fallback    | -                                            |
 | [ADR-0032](0032-consolidate-documentation-at-repository-root.md)            | 2026-11-17 | David Conneely | Consolidate documentation at the repository root, not per subproject                             | -                                            |
 | [ADR-0033](0033-extend-documentation-coverage-to-identigon-github-io.md)    | 2026-11-17 | David Conneely | Extend this repo's documentation coverage to `identigon.github.io`                               | -                                            |
 | [ADR-0034](0034-identigon-github-io-as-a-separate-repository.md)            | 2026-08-11 | David Conneely | `identigon.github.io` as a separate repository, not a subdirectory of this one                   | -                                            |
@@ -48,6 +49,6 @@ Index of decision records. Only **accepted** records bind.
 
 ## Non-binding
 
-| Record                                                                  | Status     | Date       | Question                                                                                      |
-| ----------------------------------------------------------------------- | ---------- | ---------- | --------------------------------------------------------------------------------------------- |
-| [ADR-0031](0031-declared-direct-id-strategy-for-quasi-id-synthesise.md) | `proposed` | 2026-09-01 | Declared `directIdStrategy` for character-type `QUASI_ID` `SYNTHESISE`, not a silent fallback |
+| Record | Status | Date | Question |
+| ------ | ------ | ---- | -------- |
+| _none_ | -      | -    | -        |

@@ -1,7 +1,7 @@
 ---
-status: "proposed"
-date: 2026-09-01
-decision-makers: {who decided - required once the status is not "proposed"}
+status: "accepted"
+date: 2026-12-01
+decision-makers: David Conneely
 ---
 
 # 31. Declared `directIdStrategy` for character-type `QUASI_ID` `SYNTHESISE`, not a silent fallback
