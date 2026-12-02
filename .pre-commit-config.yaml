@@ -35,11 +35,11 @@ repos:
   # machine. Its skips cover the made-up and third-party personal data a pseudonymisation project
   # tests with (the vendored benchmark databases, addresses in test sources, the quickstart's
   # seed data, a research note's sample names), and the owner's name and handle where they belong
-  # (the licences, the decisions index, a doc-kit link, a gitleaks fingerprint naming an old
-  # package). check-pii-files and check-pii-history run by hand:
+  # (the licences, a doc-kit link, a gitleaks fingerprint naming an old package). Hooks v0.4.0 skip
+  # the decisions index itself. check-pii-files and check-pii-history run by hand:
   # `prek run --stage manual check-pii-files --all-files`, and the same for check-pii-history.
   - repo: https://github.com/dconneely/hooks
-    rev: e448c9d8157c882c76c152deecb4bdf5007a58b6 # frozen: v0.3.1
+    rev: 90f15f65c8512bd171b175e109eb4f1cf1fba558 # frozen: v0.4.0
     hooks:
       - id: lint-commit-msg
       - id: format-markdown
@@ -58,8 +58,6 @@ repos:
           - 'docs/research/0001-alterego-dictionaries\.md:[A-Z][a-z]+, Smith, Mrs'
           - --skip-line
           - '(alterego/)?LICENCE|alterego/src/main/resources/dictionaries/LICENCES/MIT\.txt:^Copyright \(c\) [0-9]{4} [A-Z][a-z]+ [A-Z][a-z]+$'
-          - --skip-line
-          - 'docs/decisions/README\.md:^\| \[ADR-[0-9]{4}\]'
           - --skip-line
           - 'docs/decisions/[^/]+\.md:github\.com/[a-z]+/doc-kit/'
           - --skip-line
@@ -151,11 +149,11 @@ repos:
         args: [--no-progress, --method, get, --max-concurrency, "4"]
 
   # The documentation kit's structure check and its three pattern checks on decision records and
-  # banners, pinned to the release the adoption record (ADR-0038) names. CI skips doc-kit-check
+  # banners, pinned to the release the adoption record (ADR-0039) names. CI skips doc-kit-check
   # (.github/workflows/_build.yml): the map names files in the sibling identigon.github.io
   # repository, which CI does not check out.
   - repo: https://github.com/dconneely/doc-kit
-    rev: ad85be80ae5897662e9d5547730635720b9624e3 # frozen: v0.14.3
+    rev: 535649c6bb7c26670e215d910f1f99ba2999efb1 # frozen: v0.15.0
     hooks:
       - id: doc-kit-check
       - id: lowercase-adr-status

@@ -45,10 +45,10 @@ Index of decision records. Only **accepted** records bind.
 | [ADR-0035](0035-vitepress-as-the-identigon-github-io-site-generator.md)     | 2026-08-11 | David Conneely | VitePress as the `identigon.github.io` site generator                                            | -                                            |
 | [ADR-0036](0036-adopt-prettier-for-markdown-alongside-markdownlint-cli2.md) | 2026-11-28 | David Conneely | Adopt Prettier for Markdown, alongside `markdownlint-cli2`, accepting its emphasis-style rewrite | -                                            |
 | [ADR-0037](0037-publish-effigies-sources-and-javadoc-jars.md)               | 2026-09-26 | David Conneely | Publish effigies with sources and javadoc jars like the other modules                            | -                                            |
-| [ADR-0038](0038-how-the-documentation-is-organised.md)                      | 2026-11-29 | David Conneely | How the documentation is organised                                                               | `prek run doc-kit-check --all-files passes.` |
+| [ADR-0038](0038-how-the-documentation-is-organised.md)                      | 2026-11-29 | David Conneely | How the documentation is organised                                                               | `prek run doc-kit-check --all-files` passes. |
 
 ## Non-binding
 
-| Record | Status | Date | Question |
-| ------ | ------ | ---- | -------- |
-| _none_ | -      | -    | -        |
+| Record                                                 | Status     | Date       | Question                           |
+| ------------------------------------------------------ | ---------- | ---------- | ---------------------------------- |
+| [ADR-0039](0039-how-the-documentation-is-organised.md) | `proposed` | 2026-12-02 | How the documentation is organised |

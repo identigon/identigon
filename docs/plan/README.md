@@ -1,24 +1,18 @@
-# Identigon - Implementation Plan
+# Plan
 
-Single ranked backlog, most important first - covers this monorepo and, per
-`docs/decisions/0033-extend-documentation-coverage-to-identigon-github-io.md`, the separate
+Single ranked backlog, most important first. It covers this monorepo and, per ADR-0033, the separate
 `identigon.github.io` site repository too. Entries are **deleted** when done, never annotated - a
-plan that accumulates completed items stops being read. **One paragraph each.** Each entry is a
-heading, a tag line, then one paragraph:
+plan that accumulates completed entries stops being read.
 
-```markdown
-## Short title, imperative
-**Type:** feature - **Importance:** medium - **Effort:** low
-**Project:** incognito
+Each entry is a heading, a tag line, then **one paragraph**. No design; anything longer needs an ADR
+or a plan note beside this file. If you keep plan notes, copy `0000-template.md` for the optional
+starting shape.
 
-One paragraph on what and why. If it needs more than that, it needs an ADR.
-```
-
-Each entry carries a `**Type:**`/`**Importance:**`/`**Effort:**` line, and optionally a
-`**Project:**` tag (`alterego` / `incognito` / `effigies` / `identigon.github.io`) for work scoped
-to one subproject or repository; an untagged entry is cross-cutting or applies to no single one.
-Working notes for an entry live in `docs/plan/`; copy `0000-template.md` for the optional shape. See
-the root `CHANGELOG.md` for what's already shipped.
+- **Type** - `bug`, `debt`, `feature` or `docs`.
+- **Importance** - `low`, `medium`, `high`: what it costs to keep not doing this.
+- **Effort** - `low` under a day, `medium` under a week, `high` larger or not yet known.
+- **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
+  scoped to one subproject or repository; an untagged entry is cross-cutting.
 
 ## Quote every SQL identifier incognito builds
 

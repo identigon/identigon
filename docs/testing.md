@@ -1,9 +1,7 @@
 # Testing
 
 The test strategy for all three subprojects, and - the part that only lives here - what each
-deliberately does not cover. Previously split across each subproject's own `docs/spec/` member as a
-"Testing strategy" section; consolidated here once `alterego` and `incognito` had each independently
-grown one.
+deliberately does not cover.
 
 ## What is verified
 

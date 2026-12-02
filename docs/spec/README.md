@@ -9,7 +9,8 @@ for them. The specification is a small tree, not one document, because `alterego
 version and release together (see [ADR-0024](../decisions/0024-lockstep-versioning.md)).
 
 Requirement keywords - MUST, MUST NOT, SHOULD, SHOULD NOT, MAY - are used as defined in
-[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) where the member documents use them.
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) where the member documents use them. Use them for
+requirement strength; do not use them decoratively.
 
 ## 1. Scope
 
