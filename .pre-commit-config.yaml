@@ -149,7 +149,7 @@ repos:
         args: [--no-progress, --method, get, --max-concurrency, "4"]
 
   # The documentation kit's structure check and its three pattern checks on decision records and
-  # banners, pinned to the release the adoption record (ADR-0039) names. CI skips doc-kit-check
+  # banners, pinned to the release the adoption record (ADR-0038) names. CI skips doc-kit-check
   # (.github/workflows/_build.yml): the map names files in the sibling identigon.github.io
   # repository, which CI does not check out.
   - repo: https://github.com/dconneely/doc-kit

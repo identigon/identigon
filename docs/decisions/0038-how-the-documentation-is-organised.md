@@ -1,5 +1,5 @@
 ---
-status: "deprecated"
+status: "accepted"
 date: 2026-12-02
 decision-makers: David Conneely
 ---
@@ -8,15 +8,12 @@ decision-makers: David Conneely
 
 ## Context and Problem Statement
 
-The repository had a pre-0.5.0 doc-kit shape: `SPECIFICATION.md` indexed `docs/spec/`, `PLAN.md`
-held the backlog, decisions lived in `docs/adr/`, and task notes lived in `docs/tasks/`. doc-kit
-0.5.0 moved those paths to `docs/spec.md`, `docs/plan.md`, `docs/decisions/` and `docs/plan/`, made
-the map's property sets closed, and made accepted decision records amendable by the owner. The old
-map and templates no longer matched the kit's current structure, and the old `AGENTS.md` rule that
-accepted records are immutable conflicted with the new record rules.
+The repository's documentation grew around an older doc-kit shape: `SPECIFICATION.md` indexed
+`docs/spec/`, `PLAN.md` held the backlog, decisions lived in `docs/adr/`, and task notes lived in
+`docs/tasks/`. The old map and templates no longer match the kit's current structure, and repeated
+agent sessions need one map that matches the files on disk and one set of current record rules.
 
-The structure comes from doc-kit v0.14.3. Its decision records, which give the reasons for each
-rule, are at `https://github.com/dconneely/doc-kit/tree/v0.14.3/docs/decisions`.
+The structure comes from doc-kit v0.15.0. Its decision records give the reasons for each rule.
 
 ## Considered Options
 
@@ -42,20 +39,11 @@ Deviations from the kit:
   `../identigon.github.io/README.md` and `../identigon.github.io/AGENTS.md`.
 - The changelog keeps its per-subproject entry tags and its pre-lockstep, project-prefixed version
   sections.
-- The plan stays one 51-entry file, above the kit's rough 20-30 issue-tracker threshold; the single
-  ranked list is deliberate.
-- Task notes stay under `docs/plan/`.
-- Existing record titles name their answers rather than their questions; they are kept unchanged
-  during the migration.
+- The plan stays one ranked file, deliberately above the kit's rough 20-30 issue-tracker threshold;
+  the single ranked list is the point.
+- Existing record titles name their answers rather than their questions; they are kept unchanged.
 - Historical provenance HTML comments in records are kept and citation-corrected; they are not
   removed as the template's guidance comments are.
-- The moves were ordinary file moves, not `git mv`, because Git operations belong to the owner; the
-  commit records them as renames.
-- The `approval` field is not used. Acceptance is recorded by `status`, `decision-makers` and
-  `date`; any change to the words of an accepted record, including a path or citation, reopens and
-  re-accepts it, and only formatting applied by a tool is exempt.
-- The 36 accepted records keep their historical `date` values; the migration normalised the two
-  refined statuses to `accepted` without changing those dates.
 
 ### Consequences
 
@@ -64,15 +52,12 @@ Deviations from the kit:
   near-duplicates cannot drift in.
 - Good, because accepted records are current answers that can be amended, rather than immutable
   documents that force a second record for every correction.
-- Good, because acceptance is recorded by the record's own status, decision-makers and date; there
-  is no separate approval text to keep in sync.
-- Bad, because the owner's words at acceptance are not recorded.
 - Good, because the paths match doc-kit's, so its checker and index generator apply directly.
 - Bad, because the map must name every documentation file, and someone has to keep it so.
-- Bad, because the site repository's README and AGENTS still link to the old paths until that
-  repository is changed separately.
+- Bad, because the sibling `identigon.github.io` repository's `README.md` and `AGENTS.md` are
+  outside this structure and are not changed here.
 - Neutral: the decision index is generated, so it must be regenerated when a record changes.
 
 ## Confirmation
 
-`prek run doc-kit-check --all-files` passes.
+`prek run doc-kit-check --all-files` passes, and the owner reviews the map and the ADR set.
