@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-12-02
+date: 2026-12-13
 decision-makers: David Conneely
 ---
 
@@ -13,7 +13,7 @@ The repository's documentation grew around an older doc-kit shape: `SPECIFICATIO
 `docs/tasks/`. The old map and templates no longer match the kit's current structure, and repeated
 agent sessions need one map that matches the files on disk and one set of current record rules.
 
-The structure comes from doc-kit v0.15.0. Its decision records give the reasons for each rule.
+The structure comes from doc-kit v0.17.0. Its decision records give the reasons for each rule.
 
 ## Considered Options
 
