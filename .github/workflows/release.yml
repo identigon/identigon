@@ -14,19 +14,28 @@ on:
         required: true
         type: string
 
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false # a release always runs to completion
+
 jobs:
   release:
+    name: "Release"
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
-      contents: write
-      packages: write
-      attestations: write
-      id-token: write
+      contents: write # to create the GitHub Release
+      packages: write # to publish alterego, incognito and effigies
+      attestations: write # to attest the release jars' build provenance
+      id-token: write # to sign the attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
           fetch-depth: 0 # needs tags present for build.gradle.kts's SNAPSHOT-vs-release check
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -34,8 +43,10 @@ jobs:
 
       - name: Derive the release version and cross-check it against build.gradle.kts
         id: version
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          tag="${{ inputs.tag }}"
+          tag="$TAG"
           version="${tag#v}"
           base_version=$(grep -oP 'val baseVersion = "\K[^"]+' build.gradle.kts)
           if [ "$version" != "$base_version" ]; then
@@ -60,10 +71,10 @@ jobs:
           echo "::warning::'./gradlew publish' failed - checking whether every module's jar is" \
             "already present at this exact version (the known tag/main.yml publish race) before" \
             "treating this as a genuine failure."
-          version="${{ steps.version.outputs.version }}"
+          version="$VERSION"
           all_present=true
           for artifact in alterego incognito effigies; do
-            url="https://maven.pkg.github.com/${{ github.repository }}/org/identigon/$artifact/$version/$artifact-$version.jar"
+            url="https://maven.pkg.github.com/$GITHUB_REPOSITORY/org/identigon/$artifact/$version/$artifact-$version.jar"
             if ! curl -fsSL -o /dev/null -H "Authorization: Bearer ${GITHUB_TOKEN}" "$url"; then
               echo "::error::$artifact-$version.jar is NOT present on GitHub Packages - this is a" \
                 "genuine publish failure, not the known race."
@@ -76,12 +87,15 @@ jobs:
           echo "Every module's $version jar is already present on GitHub Packages - continuing" \
             "(see docs/decisions/0028-publish-effigies-runnable-jar.md)."
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Collect and rename release assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${{ steps.version.outputs.version }}"
+          version="$VERSION"
           mkdir -p release-assets
           cp "alterego/build/libs/alterego-$version.jar" release-assets/alterego.jar
           cp "incognito/build/libs/incognito-$version.jar" release-assets/incognito.jar
@@ -94,8 +108,10 @@ jobs:
           subject-path: release-assets/*.jar
 
       - name: Extract this version's CHANGELOG section as release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${{ steps.version.outputs.version }}"
+          version="$VERSION"
           awk -v ver="$version" '
             $0 ~ ("^## \\[" ver "\\]") { found=1; print; next }
             found && /^## \[/ { exit }
@@ -108,9 +124,10 @@ jobs:
 
       - name: Create the GitHub Release
         run: |
-          tag="${{ inputs.tag }}"
+          tag="$TAG"
           gh release create "$tag" release-assets/*.jar release-assets/SHA256SUMS \
             --title "$tag" \
             --notes-file release-notes.md
         env:
+          TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

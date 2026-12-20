@@ -3,10 +3,13 @@ name: _Build
 on:
   workflow_call:
 
+permissions: {}
+
 jobs:
   # The .pre-commit-config.yaml hooks, so a change made without prek installed (dependabot's
   # included) is held to them too. Spotless and compilation are skipped: the build job covers both.
   hooks:
+    name: "Hooks"
     timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
@@ -15,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the secret scan and commit-message check walk this change's commits
+          persist-credentials: false
 
       - name: Install prek and gitleaks
         env:
@@ -58,13 +62,17 @@ jobs:
         run: prek run --all-files --show-diff-on-failure
 
       - name: Secret scan (this change's commits)
-        run: gitleaks git --no-banner --redact --log-opts="${{ steps.range.outputs.range }}" .
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: gitleaks git --no-banner --redact --log-opts="$RANGE" .
 
       - name: Conventional Commits (this change's commits)
         if: github.event_name == 'pull_request'
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
         run: |
           status=0
-          for sha in $(git rev-list --no-merges "${{ steps.range.outputs.range }}"); do
+          for sha in $(git rev-list --no-merges "$RANGE"); do
             git log -1 --format=%B "$sha" > .git/COMMIT_MSG_CHECK
             if ! prek run lint-commit-msg --hook-stage commit-msg \
                 --commit-msg-filename .git/COMMIT_MSG_CHECK; then
@@ -75,6 +83,7 @@ jobs:
           exit $status
 
   build:
+    name: "Build"
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -89,6 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # build.gradle.kts derives SNAPSHOT-vs-release from `git describe --tags`
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
