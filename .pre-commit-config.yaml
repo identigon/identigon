@@ -39,7 +39,7 @@ repos:
   # the decisions index itself. check-pii-files and check-pii-history run by hand:
   # `prek run --stage manual check-pii-files --all-files`, and the same for check-pii-history.
   - repo: https://github.com/dconneely/hooks
-    rev: 90f15f65c8512bd171b175e109eb4f1cf1fba558 # frozen: v0.4.0
+    rev: e2b1dd1b9b6b72a44f9aecd3b9dc2afeca0e886f # frozen: v0.4.1
     hooks:
       - id: lint-commit-msg
       - id: format-markdown
