@@ -125,6 +125,7 @@ Revisit if a reserved/never-issued range comes to light - tracked in root `docs/
 (`**Project:** alterego - companyNumber()`). Format facts (for the regional element, should it
 return): England & Wales are 8 digits with no distinguishing prefix; Scotland is `SC` + 6 digits;
 Northern Ireland is `NI` + 6 digits; always 8 characters total. Source: gov.uk / Companies House;
-HMRC "Company Registration Number Formats"
-(<https://www.hmrc.gov.uk/gds/com/attachments/coy_reg_no_formats.doc>); current-allocation
-observations from live Companies House records (2026).
+HMRC "Company Registration Number Formats" (archived copy, as the original `www.hmrc.gov.uk` host no
+longer serves it:
+<https://web.archive.org/web/20260418175524/http://www.hmrc.gov.uk/gds/com/attachments/coy_reg_no_formats.doc>);
+current-allocation observations from live Companies House records (2026).
