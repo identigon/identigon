@@ -1,8 +1,8 @@
 # Identigon quickstart example policy - see README.md in this directory for the full walkthrough.
 #
-# This is hand-authored, not `scaffold` output: `effigies scaffold` would only get you as far as
-# assigning roles it can infer with confidence and would still fail closed on several columns here
-# (nino, bank_account, notes) pending your explicit strategy choice. This file shows the
+# This is hand-authored, not `scaffold` output: `scaffold` only suggests roles, leaves every one
+# for you to fill in, and has no suggestion for several columns here (bank_account,
+# marketing_opt_in, notes). This file shows the
 # *finished* policy so you can see the whole feature surface in one place; try running `discover`
 # and `scaffold` against your own copy of this schema first if you want to see the authoring step
 # for yourself before reading the answer below.
@@ -17,7 +17,7 @@ tables:
         role: PRIMARY_KEY
         surrogateStrategy: SEQUENTIAL_LONG
 
-      # --- Direct identifiers: always fabricated, never generalised (SPEC §2.3, ADR-0014) ---------
+      # --- Direct identifiers: always replaced with fictional values ----------------------
       full_name:
         role: DIRECT_ID
         directIdStrategy: ALTEREGO_NAME
@@ -32,25 +32,24 @@ tables:
         directIdStrategy: ALTEREGO_NINO  # guaranteed-fictional "QQ" prefix
       bank_account:
         role: DIRECT_ID
-        # No typed bank-account generator exists in alterego yet (tracked in
-        # docs/plan/README.md), so this falls back to the generic shape-preserving strategy: same
-        # length and digit/letter classes as the source value, but - unlike every strategy above -
+        # No bank-account generator exists yet, so this falls back to the generic strategy, which
+        # keeps the source value's length and digit/letter pattern but - unlike every strategy above -
         # carries NO fictionality guarantee. Good enough to sever the link to the real account;
         # don't rely on the *output* looking obviously fake the way the NI number above does.
         directIdStrategy: ALTEREGO_GENERIC
 
-      # --- Quasi-identifiers: always fabricated, several strategies on show (SPEC §4.2) ----------
+      # --- Quasi-identifiers: always fabricated, several strategies on show -----------------------
       date_of_birth:
         role: QUASI_ID
         quasiIdStrategy: SYNTHESISE   # fresh fictional date - dob is strongly identifying, so no
-                                       # date-jitter mode is used for it (incognito hard invariant)
+                                       # date-jitter mode is used for it
       postcode:
         role: QUASI_ID
         quasiIdStrategy: SYNTHESISE
         directIdStrategy: ALTEREGO_POSTCODE  # typed hint on a QUASI_ID: synthesise via the postcode
                                               # generator instead of a shape-preserving scramble
 
-      # --- Sensitive: kept real or fabricated per the declared `distinguishing` flag (SPEC §4.1) -
+      # --- Sensitive: kept real or fabricated per the declared `distinguishing` flag -------------
       marketing_opt_in:
         role: SENSITIVE
         distinguishing: false   # a shared boolean; once names/emails are gone it singles nobody out
@@ -69,7 +68,7 @@ tables:
         references: { table: customers, column: id }
 
       # Coherent jitter: both dates share one salt-keyed delta per order, so `shipped_on` never
-      # moves ahead of `ordered_on` and the gap between them survives (SPEC §4.2, ADR-0018).
+      # moves ahead of `ordered_on` and the gap between them survives.
       ordered_on:
         role: QUASI_ID
         quasiIdStrategy: JITTER_DAYS

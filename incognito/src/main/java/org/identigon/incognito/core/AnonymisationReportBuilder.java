@@ -219,7 +219,7 @@ public final class AnonymisationReportBuilder {
                       new AnonymisationReport.PassthroughFlag(
                           colName,
                           opaque,
-                          "untransformed potentially-identifying type kept as-is (SPEC §7.2)"));
+                          "untransformed potentially-identifying type kept as-is"));
                 }
               }
             });

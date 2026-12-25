@@ -17,7 +17,7 @@
 #       classify it yourself with the identigon-policy-author Agent Skill (or by hand), then `run`
 #       validates the finished policy against the source schema first (no target connection, no
 #       data movement -- the cheap feedback loop), then anonymises against it and shows the DPIA
-#       report. This is the workflow effigies is actually built around; the one-shot demo above
+#       report. This is the workflow Identigon is actually built around; the one-shot demo above
 #       skips it by using the finished policy.yaml directly.
 #
 #   ./run-quickstart.sh clean

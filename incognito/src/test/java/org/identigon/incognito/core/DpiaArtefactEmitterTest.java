@@ -39,9 +39,7 @@ class DpiaArtefactEmitterTest {
     var passthrough =
         List.of(
             new AnonymisationReport.PassthroughFlag(
-                "payload",
-                "OTHER",
-                "untransformed potentially-identifying type kept as-is (SPEC §7.2)"));
+                "payload", "OTHER", "untransformed potentially-identifying type kept as-is"));
     var suggestions =
         List.of(
             new AnonymisationReport.InferSuggestion(
@@ -132,7 +130,7 @@ class DpiaArtefactEmitterTest {
     DpiaArtefactEmitter.emitMarkdown(sampleReport(), out);
     String md = Files.readString(out);
 
-    assertTrue(md.contains("# Incognito Anonymisation Report"), "has a title");
+    assertTrue(md.contains("# Identigon Anonymisation Report"), "has a title");
     assertTrue(md.contains("customers"), "table name present");
     assertTrue(md.contains("ALTEREGO_EMAIL"), "column action present");
     assertTrue(md.contains("**Salt mode:**"), "salt mode disclosed");
@@ -147,6 +145,9 @@ class DpiaArtefactEmitterTest {
         md.contains("Fictionality Verified |"), "per-column fictionality-verified header rendered");
     assertTrue(md.contains("| ALTEREGO_EMAIL | yes |"), "checked column rendered as verified");
     assertTrue(md.contains("| KEEP | — |"), "unchecked column rendered with no claim");
+    for (String internal : new String[] {"SPEC", "\u00a7", "Incognito"}) {
+      assertFalse(md.contains(internal), "a reviewer cannot look up " + internal);
+    }
     assertFalse(md.contains("\r"), "LF line endings only, whatever the platform");
   }
 

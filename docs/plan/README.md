@@ -46,16 +46,14 @@ the next `validate`/`run`. The property to prove is that no path lets an unclass
 wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
 `docs/plan/incognito-schema-drift-tests.md`.
 
-## Present Identigon as one command-line tool
+## Take component names off the site's getting-started path
 
-**Type:** docs - **Importance:** high - **Effort:** medium
+**Type:** docs - **Importance:** medium - **Effort:** low **Project:** identigon.github.io
 
-Users want to run `identigon`, not learn that it is built from `alterego`, `incognito` and
-`effigies`, yet those names meet them everywhere: the README's first screen, the quickstart's
-`../effigies/build/libs` jar path, `help` and `version` output, scaffold comments, `ConfigException`
-messages that cite `SPEC §4.1`/`ADR-0031` and Java type names, and an agent skill that runs a
-non-existent `effigies` command. Keep the component names for library users and contributors, and
-take them off the CLI user's path. Inventory in `docs/plan/one-tool-user-surface.md`.
+The README, quickstart, command output, error messages and DPIA report no longer make a command-line
+user learn `alterego`, `incognito` and `effigies`. Check the site's Getting Started page the same
+way: name one tool, `identigon`, and use the released `identigon.jar`. Put the per-subproject pages
+(their own entry below) under a section for library users.
 
 ## Write a column-classification guide for policy authors
 

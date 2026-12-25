@@ -1,10 +1,10 @@
 # Quickstart example
 
 A small, self-contained schema for trying Identigon end to end in a few minutes: three tables
-(`customers`, `orders`, `support_tickets`), a handful of rows, no third-party data, no Docker or
-Testcontainers dependency - just PostgreSQL. Point `effigies` at it and you'll see fabricated names,
-e-mails, phone numbers, a National Insurance number (NINO), coherent date jitter, and a redacted
-free-text field, all in one pass.
+(`customers`, `orders`, `support_tickets`), a handful of rows, no third-party data. The script below
+needs Docker and Java 25; the steps by hand need only PostgreSQL and Java 25. Run Identigon on it
+and you'll see fabricated names, e-mails, phone numbers, a National Insurance number (NINO),
+coherent date jitter, and a redacted free-text field, all in one pass.
 
 Five files: [`schema.sql`](schema.sql) (DDL only - load into both databases),
 [`seed-data.sql`](seed-data.sql) (sample rows - load into the source only),
@@ -15,11 +15,6 @@ compare your own against), and two behaviourally-identical driver scripts -
 either running a one-shot demo, or the real scaffold-then-author-then-run workflow; see below. Use
 whichever script matches your shell; the rest of this README shows the `sh` invocations, but
 `.\run-quickstart.ps1 <command>` takes the same commands.
-
-This is separate from the benchmark fixtures under
-[`incognito/src/test/resources/benchmarks/`](../incognito/src/test/resources/benchmarks/) - those
-are third-party sample databases used as integration-test fixtures and require Docker. This one is
-authored for this repository specifically so there's nothing to install beyond Postgres itself.
 
 For the narrative walkthrough of _why_ each step exists (fail-closed, salt modes, the DPIA report),
 see [Getting Started](https://identigon.org/getting-started) on the project site - this directory is
@@ -75,7 +70,19 @@ and finish the draft, then run it again.
 The rest of this README walks through the same one-shot-demo steps by hand, if you'd rather run (or
 understand) each one yourself without the script.
 
-## 1. Create the source and target databases
+## 1. Get `identigon.jar`
+
+Build the version that matches these files, and copy it into this directory:
+
+```sh
+(cd .. && ./gradlew assemble)
+cp ../effigies/build/libs/identigon.jar .
+```
+
+To use a released version instead, check out that release's tag and download `identigon.jar` from
+[the same release](https://github.com/identigon/identigon/releases).
+
+## 2. Create the source and target databases
 
 You need two empty PostgreSQL databases: `quickstart_source` and `quickstart_target`. Any local
 Postgres works; if you don't have one handy, a throwaway container is the fastest way to get one:
@@ -102,7 +109,7 @@ psql -h localhost -U postgres -d quickstart_target -f schema.sql
 psql -h localhost -U postgres -d quickstart_source -f seed-data.sql
 ```
 
-## 2. See what discovery and scaffolding produce
+## 3. See what discovery and scaffolding produce
 
 Optional, but this is the point of the exercise: see how far Identigon gets on its own before
 looking at the finished `policy.yaml` in this directory.
@@ -110,10 +117,10 @@ looking at the finished `policy.yaml` in this directory.
 ```sh
 export IDENTIGON_SOURCE_PASSWORD=postgres
 
-java -jar ../effigies/build/libs/identigon.jar discover \
+java -jar identigon.jar discover \
   --source-url "jdbc:postgresql://localhost:5432/quickstart_source" --source-user postgres
 
-java -jar ../effigies/build/libs/identigon.jar scaffold \
+java -jar identigon.jar scaffold \
   --source-url "jdbc:postgresql://localhost:5432/quickstart_source" --source-user postgres \
   --out ./policy.draft.yaml
 ```
@@ -127,7 +134,7 @@ setting. Columns it doesn't recognise (`bank_account`, `notes`, ...) are marked
 [Agent Skill](../.agents/skills/identigon-policy-author/) to finish interactively; this example
 skips straight to the finished result in `policy.yaml`.
 
-## 3. Validate the policy
+## 4. Validate the policy
 
 A cheap pre-flight check before committing to a full `run`: re-checks the policy against the source
 schema using the same fail-closed diagnostics `run` would raise, but with no target connection and
@@ -137,24 +144,24 @@ since it costs nothing but the schema read.
 ```sh
 export IDENTIGON_SOURCE_PASSWORD=postgres
 
-java -jar ../effigies/build/libs/identigon.jar validate \
+java -jar identigon.jar validate \
   --policy ./policy.yaml \
   --source-url "jdbc:postgresql://localhost:5432/quickstart_source" --source-user postgres
 ```
 
-## 4. Run the anonymisation pipeline
+## 5. Run the anonymisation pipeline
 
 ```sh
 export IDENTIGON_SOURCE_PASSWORD=postgres
 export IDENTIGON_TARGET_PASSWORD=postgres
 
-java -jar ../effigies/build/libs/identigon.jar run \
+java -jar identigon.jar run \
   --policy ./policy.yaml \
   --source-url "jdbc:postgresql://localhost:5432/quickstart_source" --source-user postgres \
   --target-url "jdbc:postgresql://localhost:5432/quickstart_target" --target-user postgres
 ```
 
-## 5. Look at the results
+## 6. Look at the results
 
 ```sh
 psql -h localhost -U postgres -d quickstart_target -c "SELECT full_name, email, nino, bank_account, date_of_birth FROM customers;"

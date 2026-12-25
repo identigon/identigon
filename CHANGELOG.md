@@ -25,6 +25,10 @@ restating them here too would be the same fact in two places.
 
 ### Changed
 
+- The README, quickstart, `help` text, error messages, DPIA report and `identigon-policy-author`
+  skill now present one tool, `identigon`. They no longer require a command-line user to know the
+  names of its modules, or cite specification sections, decision records or Java class names. The
+  report's title is now "Identigon Anonymisation Report", and `version` prints only the version.
 - **effigies:** A scaffolded policy now explains itself. It opens with what to do next, what each
   role means, the settings each one needs and the values they accept, and gives a reason beside each
   suggestion. `scaffold` then prints how many columns still need a decision and the `validate`

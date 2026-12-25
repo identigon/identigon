@@ -29,7 +29,7 @@ public final class DpiaArtefactEmitter {
       """
       <!doctype html>
       <html lang="en"><head><meta charset="utf-8">
-      <title>Incognito Anonymisation Report (DPIA Artifact)</title>
+      <title>Identigon Anonymisation Report (DPIA Artifact)</title>
       <style>
       body{font-family:system-ui,sans-serif;margin:2rem;max-width:70rem}
       table{border-collapse:collapse;margin:.5rem 0 1.5rem}
@@ -40,7 +40,7 @@ public final class DpiaArtefactEmitter {
       caption{font-weight:bold;text-align:left;padding:.3rem 0}
       </style>
       </head><body>
-      <h1>Incognito Anonymisation Report (DPIA Artifact)</h1>
+      <h1>Identigon Anonymisation Report (DPIA Artifact)</h1>
       """;
 
   // --- JSON ---------------------------------------------------------------------------------
@@ -195,7 +195,7 @@ public final class DpiaArtefactEmitter {
       }
       if (!report.survivalFindings().isEmpty()) {
         w.write(
-            "<table><caption>Source-value survival (SPEC &sect;4.3 &mdash; singling-out evidence)"
+            "<table><caption>Source-value survival (real values also found in the copy)"
                 + "</caption><tr><th>Table</th><th>Column</th><th>Sampled</th><th>Survived</th>"
                 + "<th>Verdict</th></tr>\n");
         for (AnonymisationReport.SurvivalFinding sf : report.survivalFindings()) {
@@ -216,8 +216,9 @@ public final class DpiaArtefactEmitter {
       }
       if (!report.lintFindings().isEmpty()) {
         w.write(
-            "<table><caption>Misdeclaration lint (SPEC &sect;4.1 &mdash; distinguishing:false"
-                + " kept opaque)</caption><tr><th>Table</th><th>Column</th><th>Distinct values</th>"
+            "<table><caption>Misdeclaration lint (columns kept real by distinguishing:"
+                + " false that hold many different values)</caption>"
+                + "<tr><th>Table</th><th>Column</th><th>Distinct values</th>"
                 + "<th>Threshold</th></tr>\n");
         for (AnonymisationReport.LintFinding lf : report.lintFindings()) {
           w.write(
@@ -235,8 +236,9 @@ public final class DpiaArtefactEmitter {
       }
       if (!report.structuralFindings().isEmpty()) {
         w.write(
-            "<table><caption>Structural re-identification risk (SPEC &sect;2.4 &mdash;"
-                + " relational fingerprints)</caption><tr><th>Parent table</th><th>Child table</th>"
+            "<table><caption>Structural re-identification risk (rows recognisable by how"
+                + " many related rows they have)</caption>"
+                + "<tr><th>Parent table</th><th>Child table</th>"
                 + "<th>FK column(s)</th><th>Distinct parents</th><th>Max child count</th>"
                 + "<th>Unique fingerprints</th><th>Rare fingerprints (&lt;k)</th><th>k</th>"
                 + "</tr>\n");
@@ -389,11 +391,9 @@ public final class DpiaArtefactEmitter {
       case EPHEMERAL ->
           "fresh per-run salt, destroyed on completion; output unlinkable and irreversible";
       case PERSISTENT ->
-          "fixed reused salt; output is linkable across runs and forfeits irreversibility (SPEC "
-              + "§5.2)";
+          "fixed reused salt; output is linkable across runs and forfeits irreversibility";
       case REPRODUCIBLE ->
-          "fixed salt + seed for reproducible fixtures; linkable and not for production clones "
-              + "(SPEC §5.2)";
+          "fixed salt + seed for reproducible fixtures; linkable and not for production clones";
     };
   }
 
@@ -407,7 +407,7 @@ public final class DpiaArtefactEmitter {
   public static void emitMarkdown(AnonymisationReport report, Path outputPath)
       throws IncognitoException {
     try (Writer writer = Files.newBufferedWriter(outputPath)) {
-      writer.write("# Incognito Anonymisation Report (DPIA Artifact)\n\n");
+      writer.write("# Identigon Anonymisation Report (DPIA Artifact)\n\n");
 
       writer.write(
           String.format(
@@ -425,7 +425,7 @@ public final class DpiaArtefactEmitter {
       if (!report.survivalFindings().isEmpty()) {
         writer.write(
             """
-            ### Source-Value Survival (SPEC §4.3 - singling-out evidence)
+            ### Source-Value Survival (real values also found in the copy)
 
             | Table | Column | Sampled | Survived | Verdict |
             |---|---|---|---|---|
@@ -446,7 +446,7 @@ public final class DpiaArtefactEmitter {
       if (!report.lintFindings().isEmpty()) {
         writer.write(
             """
-            ### Misdeclaration Lint (SPEC §4.1 - distinguishing:false kept opaque)
+            ### Misdeclaration Lint (columns kept real that hold many different values)
 
             | Table | Column | Distinct Values | Threshold |
             |---|---|---|---|
@@ -466,7 +466,7 @@ public final class DpiaArtefactEmitter {
       if (!report.structuralFindings().isEmpty()) {
         writer.write(
             """
-            ### Structural Re-identification Risk (SPEC §2.4 - relational fingerprints)
+            ### Structural Re-identification Risk (rows recognisable by their related rows)
 
             | Parent Table | Child Table | FK Column(s) | Distinct Parents \
             | Max Child Count | Unique Fingerprints | Rare Fingerprints (<k) | k |

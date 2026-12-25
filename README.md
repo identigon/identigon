@@ -1,43 +1,56 @@
 # Identigon
 
-Identigon anonymises databases: it clones a production database into a schema-identical copy with
-every piece of personal data replaced by clearly fictional data, and gives you the tools to author
-that anonymisation without hand-writing code. Three Java 25 subprojects form a pipeline, each
-independently usable, sharing one repository-wide documentation set:
-
-| Subproject                | What it is                                                                                                                                                                                                       | Depends on  |
-| :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- |
-| [`alterego/`](alterego)   | A zero-dependency library for deterministic pseudonymisation - replaces individual values (names, dates, identifiers) with realistic fictional substitutes.                                                      | -           |
-| [`incognito/`](incognito) | A library that clones a database and orchestrates the anonymisation: schema discovery, load ordering, key translation, coherent cross-entity relationships. Delegates all field-value fabrication to `alterego`. | `alterego`  |
-| [`effigies/`](effigies)   | A CLI that discovers a schema, authors (and helps infer) the declarative policy `incognito` runs from, and drives the engine to produce the clone.                                                               | `incognito` |
-
-Each subproject's behavioural contract lives under root [`docs/spec/`](docs/spec/); design decisions
-for all three are in root [`docs/decisions/`](docs/decisions/), numbered across the whole monorepo;
-the single root [`docs/plan/README.md`](docs/plan/README.md) tracks the whole backlog (optionally
-tagged by subproject) - see [`DOC-MAP.md`](DOC-MAP.md) for the full map, and the subproject's own
-README for what it does and how to use it. Release history is split at the point the three merged:
-the root [`CHANGELOG.md`](CHANGELOG.md) covers pre-1.0.0 history too (project-prefixed version
-tags), as well as every shared release from 1.0.0 onward.
+Identigon makes a test copy of a production database with the personal data replaced by fictional
+data. The copy has the same tables, row counts and links between rows. You decide what happens to
+each column in a policy file, which Identigon drafts for you from the database's structure.
 
 ## Try it in five minutes
 
-[`quickstart/`](quickstart/) is a small, self-contained PostgreSQL schema (no third-party data) with
-a finished `policy.yaml` - the fastest way to see `discover` -> `scaffold` -> `run` and the DPIA
-report working end to end, without Docker for the schema itself or a real production database.
-Requires Docker (for a throwaway Postgres container) and Java 25:
+You need Docker and Java 25. From a checkout of this repository:
 
 ```sh
 cd quickstart && ./run-quickstart.sh
 ```
 
-(Windows without a POSIX shell: `.\run-quickstart.ps1` instead.) See
-[`quickstart/README.md`](quickstart/README.md) for the real authoring workflow - scaffolding a draft
-and classifying it with the `identigon-policy-author` Agent Skill, rather than using the finished
-policy this one-shot demo skips straight to.
+In PowerShell, use `.\run-quickstart.ps1` instead. The script starts a temporary PostgreSQL
+container, copies a small sample database and shows you the result.
+[`quickstart/README.md`](quickstart/README.md) explains each step and how to write your own policy.
+
+## Use it on your own database
+
+Download [`identigon.jar`](https://github.com/identigon/identigon/releases/latest) from the latest
+release. It needs Java 25 and a PostgreSQL database.
+
+| Command    | What it does                                                        |
+| :--------- | :------------------------------------------------------------------ |
+| `discover` | Lists the tables and columns of the source database. Reads no rows. |
+| `scaffold` | Writes a draft policy file, with suggestions, for you to complete.  |
+| `validate` | Checks the policy file and lists what is missing. Copies nothing.   |
+| `run`      | Copies the source, following the file, into the target database.    |
+
+Run them in that order with `java -jar identigon.jar <command>`, and add `--help` to see a command's
+options. Before `run`, create the target database with the same tables as the source and no rows.
+[Getting Started](https://identigon.org/getting-started) is the full walkthrough. Identigon stops,
+rather than guessing, if any column in the policy has no decision.
+
+## Use the libraries directly
+
+Identigon is built from three Java 25 modules, each usable without the ones that depend on it:
+
+| Module                    | What it is                                                                              | Depends on  |
+| :------------------------ | :-------------------------------------------------------------------------------------- | :---------- |
+| [`alterego/`](alterego)   | A library that replaces single values, such as names and dates, with fictional ones.    | -           |
+| [`incognito/`](incognito) | A library that copies a whole database, following a policy, and keeps its links intact. | `alterego`  |
+| [`effigies/`](effigies)   | The `identigon` command-line tool.                                                      | `incognito` |
+
+[`docs/spec/`](docs/spec/) defines the behaviour of each one, [`docs/decisions/`](docs/decisions/)
+records why, and [`docs/plan/README.md`](docs/plan/README.md) is the backlog.
+[`CHANGELOG.md`](CHANGELOG.md) lists what each release changed. [`DOC-MAP.md`](DOC-MAP.md) says what
+every document is for.
 
 ## Building
 
-All three subprojects are wired together as one Gradle multi-project build. From this directory:
+All three modules are one Gradle build. From this directory:
 
 ```sh
 ./gradlew build

@@ -9,8 +9,7 @@ import java.util.Arrays;
  * <a href="https://github.com/identigon/identigon/tree/main/incognito">incognito</a>. Effigies
  * discovers a source schema, helps author (and, later, infer) the declarative anonymisation policy,
  * and drives the engine to produce the anonymised clone. The engine stays deterministic and
- * judgment-free; all inference and scaffolding lives here (see {@code
- * docs/decisions/0001-authoring-above-the-engine.md}).
+ * judgment-free; all inference and scaffolding lives here (ADR-0023).
  *
  * <p>The {@code discover}, {@code scaffold}, {@code validate}, and {@code run} subcommands are
  * implemented; see {@code docs/plan/README.md} for the roadmap.
@@ -53,7 +52,7 @@ public final class EffigiesCli {
         yield 0;
       }
       case "version", "--version" -> {
-        out.println("Identigon " + version() + " (engine: incognito on classpath)");
+        out.println("Identigon " + version());
         yield 0;
       }
       case "discover" -> {
@@ -84,19 +83,21 @@ public final class EffigiesCli {
   private static void printUsage(PrintStream w) {
     w.println(
         """
-        Identigon - author and run an incognito anonymisation from a source schema.
+        Identigon - copy a database, replacing personal data with fictional data.
 
         Usage: java -jar identigon.jar <command> [options]
 
         Commands:
-          discover    Inspect a source database and describe its schema (metadata only,
-                      no data).
-          scaffold    Emit a starter policy.yaml (fail-closed: every column left to be
-                      classified).
-          validate    Check a policy against a source schema - no target, no data movement.
-          run         Execute incognito against a finished policy.yaml to produce the clone.
+          discover    List the tables and columns of the source database. Reads no rows.
+          scaffold    Write a draft policy file for you to complete. It explains itself.
+          validate    Check a policy file and list what is missing. Copies nothing.
+          run         Copy the source, following the policy, into a target database that
+                      has the same tables but no rows.
           version     Print the version.
-          help        Show this help.\
+          help        Show this help.
+
+        Use them in that order: discover, scaffold, edit the draft, validate, run.
+        Add --help to a command to see its options.\
         """);
   }
 

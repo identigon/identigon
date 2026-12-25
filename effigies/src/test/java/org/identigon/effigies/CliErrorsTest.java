@@ -4,9 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.identigon.incognito.api.IncognitoException;
 import org.junit.jupiter.api.Test;
 
 class CliErrorsTest {
+
+  @Test
+  void theEnginesOwnErrorsShowOnlyTheirMessage() {
+    Exception wrapped =
+        new IncognitoException(
+            "Pipeline execution failed", new IncognitoException.ConfigException("fix the policy"));
+    assertEquals(
+        "Pipeline execution failed" + System.lineSeparator() + "Caused by: fix the policy",
+        CliErrors.causeChain(wrapped));
+  }
 
   @Test
   void causeChainStartsWithTheTopExceptionsOwnToString() {

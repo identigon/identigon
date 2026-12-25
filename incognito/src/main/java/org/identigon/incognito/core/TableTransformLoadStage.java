@@ -115,23 +115,19 @@ public final class TableTransformLoadStage implements PipelineStage {
             droppedForeignKeys = dialect.dropForeignKeysReferencing(probe, cyclicParents);
           } catch (SQLException e) {
             throw new IncognitoException.ConfigException(
-                "Target has cyclic/self-referential foreign keys "
+                "These target tables have foreign keys that form a loop: "
                     + plan.cyclicTablesToUpdatePass2()
-                    + " and the target role can neither suppress FK enforcement (needs SUPERUSER "
-                    + "for"
-                    + " session_replication_role='replica') nor drop the FK constraints (needs "
-                    + "table"
-                    + " ownership) - SPEC §9.",
+                    + ". Loading them means switching off foreign key checks, which the target user"
+                    + " is not allowed to do. Connect to the target as a superuser, or as the owner"
+                    + " of these tables.",
                 e);
           }
           if (droppedForeignKeys.isEmpty()) {
             throw new IncognitoException.ConfigException(
-                "Target has cyclic/self-referential foreign keys "
+                "These target tables have foreign keys that form a loop: "
                     + plan.cyclicTablesToUpdatePass2()
-                    + " that require suppressing FK enforcement during load, but the target role"
-                    + " is not a superuser and this dialect cannot drop FK constraints in owner"
-                    + " mode - SPEC "
-                    + "§9.");
+                    + ". Loading them means switching off foreign key checks, which needs a"
+                    + " superuser on this database. Connect to the target as a superuser.");
           }
           // Persist for compensation: a failed load must recreate the dropped constraints.
           context.attributes().put("incognito.droppedForeignKeys", droppedForeignKeys);
@@ -185,7 +181,8 @@ public final class TableTransformLoadStage implements PipelineStage {
         context.attributes().remove("incognito.droppedForeignKeys");
       } catch (SQLException e) {
         throw new IncognitoException.ConstraintException(
-            "Failed to recreate foreign keys dropped for the owner-mode cyclic load (SPEC §9)", e);
+            "Failed to recreate the foreign keys that were dropped from the target for the load",
+            e);
       }
     }
 
@@ -389,13 +386,14 @@ public final class TableTransformLoadStage implements PipelineStage {
               // cyclic FK is not yet supported (the deferred UPDATE keys on one column).
               if (targetPk == null || compositePk) {
                 throw new IncognitoException.ConstraintException(
-                    "Cyclic FK on table '"
+                    "Table '"
                         + tableName
-                        + "' cannot be deferred: "
+                        + "' is in a loop of cyclic foreign keys, which needs a single-column"
+                        + " primary key, but "
                         + (compositePk
-                            ? "composite PK + cyclic FK is not yet supported"
-                            : "the row has no resolved single-column primary key")
-                        + " to UPDATE in pass 2 (SPEC §5.2).");
+                            ? "its key is composite (spans several columns). This is not supported"
+                                + " yet."
+                            : "it has a row with no usable primary key."));
               }
               for (PendingUpdate pu : rowDeferred) {
                 deferredUpdates.add(
@@ -465,7 +463,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                   + columnName
                   + "' in table '"
                   + tableMeta.tableName()
-                  + "' must declare derivedFrom(table, column) (SPEC §6.1).");
+                  + "' needs derivedFrom, the table and column it is a copy of.");
         }
         yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) ->
             resolveInheritedValue(
@@ -521,7 +519,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                 + columnName
                 + "' in table '"
                 + tableMeta.tableName()
-                + "' has no references declared - cannot resolve its parent surrogate.");
+                + "' has no references declared. Add the table and column it points to.");
       }
       return (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
         if (value == null) {
@@ -580,9 +578,8 @@ public final class TableTransformLoadStage implements PipelineStage {
               + parentTable
               + "', which is not exactly that table's primary key "
               + parentPk
-              + " - a composite FK must reference the parent's primary key precisely;"
-              + " an alternate UNIQUE constraint cannot be resolved via the key-translation store"
-              + " (SPEC §5.2).");
+              + ". A foreign key over several columns is only supported when it points to"
+              + " the whole primary key.");
     }
 
     List<String> orderedChildCols = new ArrayList<>();
@@ -623,7 +620,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                 + meta.tableName()
                 + "' references cyclic table '"
                 + parentTable
-                + "' - composite + cyclic FKs are not yet supported (SPEC §5.2).");
+                + "'. A composite foreign key to a table in a cyclic loop is not supported yet.");
       }
       throw new IncognitoException.ConstraintException(
           "No key translation for a value of composite FOREIGN_KEY "
@@ -1052,7 +1049,8 @@ public final class TableTransformLoadStage implements PipelineStage {
               + ancestorIds.size()
               + " distinct '"
               + targetTable
-              + "' ancestor rows (a genuine fork) - cannot inherit coherently (SPEC §6.1).");
+              + "' rows, so there is no single value to copy. Give the column its own role"
+              + " instead, such as DIRECT_ID.");
     }
     Object ancestorId = ancestorIds.iterator().next();
     return ctx.cascadeStore()
@@ -1065,10 +1063,12 @@ public final class TableTransformLoadStage implements PipelineStage {
                     + targetTable
                     + '.'
                     + targetColumn
-                    + "' was not published for the row's ancestor - is '"
+                    + "' is missing for the row it is copied from. Check that the policy"
+                    + " gives '"
                     + targetTable
-                    + "' loaded before its descendants and its column classified? (SPEC"
-                    + " §6.1)."));
+                    + '.'
+                    + targetColumn
+                    + "' a role, and that the source value is not null."));
   }
 
   /**
