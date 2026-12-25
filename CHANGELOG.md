@@ -53,6 +53,25 @@ restating them here too would be the same fact in two places.
 
 ### Fixed
 
+- **incognito:** A policy that assigned a reserved role (`BIOMETRIC_MEDIA`, `SPATIAL_GEOMETRY`,
+  `ARRAY_ELEMENT`, `NETWORK_INET`, `JSON_DOCUMENT`) was accepted, and the column's real values were
+  copied to the target. It now fails before any row is read, as the specification always required.
+- **incognito:** A jitter strategy on a column that is not a date or timestamp was accepted, and the
+  column's real values were copied to the target. It now fails before any row is read.
+- **incognito:** An invalid value in `policy.yaml` now fails with the table, the column and the
+  accepted values, and every invalid value is listed in one run. Previously the first one ended the
+  run with a Java error such as `No enum constant ...ColumnRole.NON_SENSITIVE`.
+- **incognito:** A setting left blank, such as the `references:` line `scaffold` writes for a
+  foreign key, no longer fails with a `NullPointerException`. The column is reported as
+  unclassified.
+- **effigies:** `validate` now names the discovered tables a policy leaves out, and the policy
+  tables the schema does not have. Previously it reported the policy as valid against every
+  discovered table.
+- **effigies:** `scaffold` now suggests the first-name generator for `first_name` and the last-name
+  generator for `last_name` and `surname`. Previously it suggested the full-name generator for all
+  three.
+- **effigies:** The `identigon-policy-author` skill no longer recommends a `NON_SENSITIVE` role or
+  an `effigies` command, neither of which exists.
 - The quickstart's sample customers now use only fictional identifiers: every National Insurance
   number has a prefix HMRC never allocates. The incognito NINO, phone-number and record-coherence
   tests seed their source rows from the same fictional ranges.

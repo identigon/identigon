@@ -18,8 +18,9 @@ class PolicyInferrer {
   private static final Pattern EMAIL_PATTERN = Pattern.compile("(?i).*e[-_]?mail(_?address)?$");
   private static final Pattern PHONE_PATTERN =
       Pattern.compile("(?i).*(phone|mobile|fax)(_?number)?$");
-  private static final Pattern NAME_PATTERN =
-      Pattern.compile("(?i).*(first_?name|last_?name|surname|full_?name).*");
+  private static final Pattern FIRST_NAME_PATTERN = Pattern.compile("(?i).*first_?name.*");
+  private static final Pattern LAST_NAME_PATTERN = Pattern.compile("(?i).*(last_?name|surname).*");
+  private static final Pattern NAME_PATTERN = Pattern.compile("(?i).*full_?name.*");
   private static final Pattern DOB_PATTERN =
       Pattern.compile("(?i).*(dob|birth_?date|date_of_birth).*");
   private static final Pattern NATIONAL_ID_PATTERN =
@@ -49,6 +50,8 @@ class PolicyInferrer {
       Map.of(
           "EMAIL_PATTERN", DirectIdStrategy.ALTEREGO_EMAIL,
           "PHONE_PATTERN", DirectIdStrategy.ALTEREGO_PHONE,
+          "FIRST_NAME_PATTERN", DirectIdStrategy.ALTEREGO_FIRST_NAME,
+          "LAST_NAME_PATTERN", DirectIdStrategy.ALTEREGO_LAST_NAME,
           "NAME_PATTERN", DirectIdStrategy.ALTEREGO_NAME,
           "PASSPORT_PATTERN", DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER,
           "DRIVING_LICENCE_PATTERN", DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER,
@@ -60,6 +63,12 @@ class PolicyInferrer {
     }
     if (PHONE_PATTERN.matcher(columnName).matches()) {
       return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "PHONE_PATTERN"));
+    }
+    if (FIRST_NAME_PATTERN.matcher(columnName).matches()) {
+      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "FIRST_NAME_PATTERN"));
+    }
+    if (LAST_NAME_PATTERN.matcher(columnName).matches()) {
+      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "LAST_NAME_PATTERN"));
     }
     if (NAME_PATTERN.matcher(columnName).matches()) {
       return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "NAME_PATTERN"));

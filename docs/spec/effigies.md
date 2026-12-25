@@ -72,7 +72,10 @@ default policy file.
   `run` would raise, without a target connection or any data movement. Requires only source
   connection details (`--source-url`, `--source-user`, `IDENTIGON_SOURCE_PASSWORD`) - cheaper to
   iterate against while authoring, and usable as a CI pre-flight check for a policy going stale
-  after a schema migration.
+  after a schema migration. On success it reports how many of the discovered tables the policy
+  covers, and names every discovered table the policy leaves out (its rows are not copied) and every
+  policy table the schema does not have. Neither changes the exit code: leaving a table out is a
+  supported choice.
 - **`run`** - execute incognito against a finished `policy.yaml` plus source/target connection
   details, producing the clone and surfacing the DPIA report (JSON / HTML / Markdown). The policy
   declares the salt **mode**; the salt **bytes** for fixed-salt modes come from out-of-band input.

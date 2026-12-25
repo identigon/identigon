@@ -9,9 +9,11 @@ import java.util.List;
 import java.util.Map;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.IncognitoException;
+import org.identigon.incognito.api.QuasiIdStrategy;
 import org.identigon.incognito.api.SurrogateStrategy;
 import org.identigon.incognito.engine.SchemaInspector;
 import org.identigon.incognito.policy.AnonymisationPolicy;
+import org.identigon.incognito.policy.ColumnPolicy;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -176,6 +178,56 @@ class SchemaDiscoveryStageValidateTest {
 
     assertDoesNotThrow(
         () -> new SchemaDiscoveryStage().validate(List.of(customers, orders), policy));
+  }
+
+  @Test
+  void aReservedRoleFailsClosedRatherThanKeepingTheRealValue() {
+    String message =
+        failureFor(Types.OTHER, ColumnPolicy.builder("VAL").role(ColumnRole.JSON_DOCUMENT).build());
+    assertTrue(message.contains("'VAL'") && message.contains("reserved"), message);
+  }
+
+  @Test
+  void jitterOnANonDateColumnFailsClosedRatherThanKeepingTheRealValue() {
+    String quasi =
+        failureFor(
+            Types.VARCHAR,
+            ColumnPolicy.builder("VAL")
+                .role(ColumnRole.QUASI_ID)
+                .quasiIdStrategy(QuasiIdStrategy.JITTER_DAYS)
+                .build());
+    assertTrue(quasi.contains("'VAL'") && quasi.contains("JITTER_DAYS"), quasi);
+
+    String sensitive =
+        failureFor(
+            Types.INTEGER,
+            ColumnPolicy.builder("VAL")
+                .role(ColumnRole.SENSITIVE)
+                .distinguishing(true)
+                .quasiIdStrategy(QuasiIdStrategy.JITTER_WITHIN_YEAR)
+                .build());
+    assertTrue(sensitive.contains("JITTER_WITHIN_YEAR"), sensitive);
+  }
+
+  /** The message validation fails with for a one-column table holding {@code column}. */
+  private static String failureFor(int sqlType, ColumnPolicy column) {
+    SchemaInspector.TableMetadata table =
+        new SchemaInspector.TableMetadata(
+            "T",
+            List.of(),
+            Map.of(),
+            List.of(),
+            List.of("VAL"),
+            List.of(),
+            List.of(),
+            Map.of("VAL", sqlType),
+            List.of());
+    AnonymisationPolicy policy =
+        AnonymisationPolicy.builder().table("T", t -> t.column(column)).build();
+    return assertThrows(
+            IncognitoException.ConfigException.class,
+            () -> new SchemaDiscoveryStage().validate(List.of(table), policy))
+        .getMessage();
   }
 
   /**

@@ -13,7 +13,7 @@ with tables and columns, but all `role` fields are empty (fail-closed). Some col
 `Suggestion: ...` in their YAML comments provided by deterministic heuristics.
 
 Your job is to read `policy.yaml`, identify the unclassified columns, and interactively interview
-the user to assign roles (e.g., `DIRECT_ID`, `QUASI_ID`, `SENSITIVE`, `NON_SENSITIVE`).
+the user to assign roles (e.g., `DIRECT_ID`, `QUASI_ID`, `SENSITIVE`, `PAYLOAD`).
 
 ## Rules and Risk Mitigation
 
@@ -27,7 +27,7 @@ the user to assign roles (e.g., `DIRECT_ID`, `QUASI_ID`, `SENSITIVE`, `NON_SENSI
    - Group related questions. Do not ask about columns one-by-one.
    - For example, if you see `created_at`, `updated_at`, `deleted_at` across multiple tables, group
      them up and ask: "I see several audit timestamps (`created_at`, `updated_at`, etc.). Should we
-     classify all of these as `NON_SENSITIVE`?"
+     classify all of these as `PAYLOAD`, which keeps their real values?"
    - If you see several columns with a `Suggestion: DIRECT_ID` from the heuristics, group them: "The
      heuristics suggest `email`, `ssn`, and `nino` are `DIRECT_ID`. Do you confirm?"
 
@@ -47,6 +47,6 @@ the user to assign roles (e.g., `DIRECT_ID`, `QUASI_ID`, `SENSITIVE`, `NON_SENSI
 5. Update `policy.yaml` with the confirmed roles.
 6. Repeat steps 2-5 for the next batch until all columns are classified or the user chooses to stop.
 7. Remind the user they can check the result with
-   `effigies validate --policy policy.yaml --source-url ... --source-user ...` - the same
-   fail-closed diagnostics `run` would raise, without a target connection or moving any data -
-   before running `effigies run --policy policy.yaml` for real.
+   `java -jar identigon.jar validate --policy policy.yaml --source-url ... --source-user ...` - the
+   same fail-closed diagnostics `run` would raise, without a target connection or moving any data -
+   before running `java -jar identigon.jar run --policy policy.yaml` for real.

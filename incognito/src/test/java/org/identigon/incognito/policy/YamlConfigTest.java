@@ -2,7 +2,6 @@ package org.identigon.incognito.policy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -360,8 +359,7 @@ class YamlConfigTest {
   void invalidSaltModeValueFailsClosed() {
     // A typo'd/invalid saltMode (e.g. `personal` for `persistent`) must fail closed, not
     // silently fall through to EPHEMERAL - the same fail-closed treatment every other
-    // enum-valued key here already gets. SaltMode.valueOf's IllegalArgumentException is caught
-    // and wrapped by parse(InputStream)'s generic catch, same as any other bad enum value.
+    // enum-valued key here already gets.
     String yamlString =
         """
         saltMode: personal
@@ -372,7 +370,70 @@ class YamlConfigTest {
 
     IncognitoException.ConfigException ex =
         assertThrows(IncognitoException.ConfigException.class, () -> parser.parse(inputStream));
-    assertInstanceOf(
-        IllegalArgumentException.class, ex.getCause(), "must not swallow why it was invalid");
+    assertTrue(ex.getMessage().contains("'saltMode: personal'"), ex.getMessage());
+    assertTrue(ex.getMessage().contains("EPHEMERAL, PERSISTENT, REPRODUCIBLE"), ex.getMessage());
+  }
+
+  private static AnonymisationPolicy parse(String yaml) {
+    return new YamlPolicyParser()
+        .parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  @Test
+  void everySettingLeftBlankParsesAsUndecided() {
+    // A half-filled scaffold: the author has not reached these yet, which is for the fail-closed
+    // validation to report by column name, not for the parser to crash on.
+    AnonymisationPolicy policy =
+        parse(
+            """
+            tables:
+              orders:
+                columns:
+                  customer_id:
+                    role:
+                    surrogateStrategy:
+                    directIdStrategy:
+                    quasiIdStrategy:
+                    redactionStrategy:
+                    redactionConstant:
+                    distinguishing:
+                    jitterDays:
+                    coherenceGroup:
+                    references:
+                    derivedFrom:
+            """);
+
+    ColumnPolicy column = policy.table("orders").orElseThrow().column("customer_id").orElseThrow();
+    assertEquals(ColumnPolicy.builder("customer_id").build(), column);
+  }
+
+  @Test
+  void everyInvalidValueIsReportedInOneRunWithItsPlaceAndWhatIsAllowed() {
+    IncognitoException.ConfigException ex =
+        assertThrows(
+            IncognitoException.ConfigException.class,
+            () ->
+                parse(
+                    """
+                    tables:
+                      orders:
+                        columns:
+                          created_at: { role: NON_SENSITIVE }
+                          email: { role: DIRECT_ID, directIdStrategy: MAIL }
+                          notes: { role: SENSITIVE, distinguishing: "true" }
+                          ordered_on: { quasiIdStrategy: JITTER_DAYS, jitterDays: ten }
+                          customer_id: { role: FOREIGN_KEY, references: customers }
+                          status: PAYLOAD
+                    """));
+
+    String message = ex.getMessage();
+    assertTrue(message.startsWith("6 problem(s)"), message);
+    for (String column :
+        new String[] {"created_at", "email", "notes", "ordered_on", "customer_id", "status"}) {
+      assertTrue(message.contains("column '" + column + "' in table 'orders'"), message);
+    }
+    assertTrue(message.contains("PAYLOAD"), message);
+    assertFalse(message.contains("JSON_DOCUMENT"), "reserved roles are not offered: " + message);
+    assertNull(ex.getCause(), "the message alone must be enough");
   }
 }

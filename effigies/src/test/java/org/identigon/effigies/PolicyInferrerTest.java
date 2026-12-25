@@ -131,11 +131,25 @@ class PolicyInferrerTest {
         DirectIdStrategy.ALTEREGO_NAME,
         inferrer.suggestedDirectIdStrategy("NAME_PATTERN").orElseThrow());
     assertEquals(
+        DirectIdStrategy.ALTEREGO_FIRST_NAME,
+        inferrer.suggestedDirectIdStrategy("FIRST_NAME_PATTERN").orElseThrow());
+    assertEquals(
+        DirectIdStrategy.ALTEREGO_LAST_NAME,
+        inferrer.suggestedDirectIdStrategy("LAST_NAME_PATTERN").orElseThrow());
+    assertEquals(
         DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER,
         inferrer.suggestedDirectIdStrategy("PASSPORT_PATTERN").orElseThrow());
     assertEquals(
         DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER,
         inferrer.suggestedDirectIdStrategy("DRIVING_LICENCE_PATTERN").orElseThrow());
+  }
+
+  @Test
+  void partialNameColumnsAreSuggestedTheMatchingNameGenerator() {
+    assertEquals("FIRST_NAME_PATTERN", inferrer.inferRole("first_name").orElseThrow().heuristic());
+    assertEquals("LAST_NAME_PATTERN", inferrer.inferRole("last_name").orElseThrow().heuristic());
+    assertEquals("LAST_NAME_PATTERN", inferrer.inferRole("surname").orElseThrow().heuristic());
+    assertEquals("NAME_PATTERN", inferrer.inferRole("full_name").orElseThrow().heuristic());
   }
 
   @Test

@@ -538,6 +538,12 @@ changing what the policy says. The one deliberate exception is a fixed, explicit
 retired keys - `autoInfer` today, meaningless since `incognito`'s own inference was removed at
 v2.0.0 (§7.2) - kept for back-compat with a pre-v2.0.0 `policy.yaml` rather than failing it.
 
+**Invalid values fail closed, in the same list.** A value of the wrong type, or one outside a
+setting's fixed set of values, is reported with its table and column and what the setting accepts.
+Reserved roles (§4.1) are rejected here and are not offered as accepted values. A setting that is
+present but blank (`role:` with nothing after it, as `effigies scaffold` writes) is treated as
+absent, so an unfinished draft reaches the classification check (§7.2) rather than failing to parse.
+
 ### 6.1 Root Ancestor Cascade Resolution
 
 An `INHERITED_ATTRIBUTE` column declares its source with `derived_from: <table>.<column>` (e.g.
@@ -817,8 +823,10 @@ identifier leaking through as `PAYLOAD`.
 **Every issue is found before any is thrown.** `SchemaDiscoveryStage` checks every table and every
 role-specific requirement (this section; `distinguishing` for `SENSITIVE`, §4.1; `directIdStrategy`
 for `DIRECT_ID`, §4.1; `references` for a single-column `FOREIGN_KEY`, §4.1; `SYNTHESISE`-by-type
-for `QUASI_ID`, Appendix B) before raising anything, so one run reports every problem across the
-whole schema at once - not one table, or one column, per run.
+for `QUASI_ID`, Appendix B; a date or timestamp type for any jitter strategy; no reserved role,
+§4.1) before raising anything, so one run reports every problem across the whole schema at once -
+not one table, or one column, per run. A jitter strategy on any other type is rejected because only
+a temporal value can be shifted: anything else would reach the target unchanged.
 
 **Reachable without a full run.**
 `SchemaDiscoveryStage.validate(List<TableMetadata>, AnonymisationPolicy)` is this same check,

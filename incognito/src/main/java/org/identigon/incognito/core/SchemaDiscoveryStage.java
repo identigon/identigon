@@ -171,7 +171,18 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         unclassifiedMessages.add("'" + column + "'");
       } else {
         ColumnPolicy colPol = declared.get();
-        if (colPol.role() == ColumnRole.SENSITIVE) {
+        if (isReserved(colPol.role())) {
+          failures.add(
+              "column '"
+                  + column
+                  + "' in table '"
+                  + table.tableName()
+                  + "' uses role "
+                  + colPol.role()
+                  + ", which is reserved for a future version and does nothing yet. Use"
+                  + " SENSITIVE with distinguishing: true and redactionStrategy: CLEAR to empty"
+                  + " the column, or PAYLOAD to keep its real values.");
+        } else if (colPol.role() == ColumnRole.SENSITIVE) {
           if (colPol.distinguishing() == null) {
             failures.add(
                 "SENSITIVE column '"
@@ -190,6 +201,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + table.tableName()
                     + "' is distinguishing: true, but declares no RedactionStrategy or "
                     + "QuasiIdStrategy (SPEC §4.1).");
+          } else if (colPol.distinguishing() && colPol.redactionStrategy() == null) {
+            validateJitterType(table, column, colPol, failures);
           }
         } else if (colPol.role() == ColumnRole.DIRECT_ID) {
           // No implicit ALTEREGO_GENERIC default (ADR-0029): a DIRECT_ID with no declared
@@ -209,6 +222,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
           }
         } else if (colPol.role() == ColumnRole.QUASI_ID) {
           validateSynthesiseType(table, column, colPol, failures);
+          validateJitterType(table, column, colPol, failures);
         } else if (colPol.role() == ColumnRole.FOREIGN_KEY) {
           validateForeignKeyReferences(table, column, colPol, metadataByName, failures);
         }
@@ -340,6 +354,44 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + " strategy - SYNTHESISE never shape-fabricates an unmapped type (SPEC Appendix"
               + " B).");
     }
+  }
+
+  /**
+   * Fail-closed guard for a jitter strategy on a column that holds no date: the load stage can only
+   * shift a temporal value, so any other value would reach the target unchanged - a real
+   * quasi-identifier surviving (SPEC §2.1, §7.2).
+   */
+  private void validateJitterType(
+      SchemaInspector.TableMetadata table,
+      String column,
+      ColumnPolicy colPol,
+      List<String> failures) {
+    QuasiIdStrategy strategy = colPol.quasiIdStrategy();
+    if (strategy == null || strategy == QuasiIdStrategy.SYNTHESISE) {
+      return;
+    }
+    Integer sqlType = table.columnTypes() == null ? null : table.columnTypes().get(column);
+    if (sqlType == null || isTemporalType(sqlType)) {
+      return;
+    }
+    failures.add(
+        "column '"
+            + column
+            + "' in table '"
+            + table.tableName()
+            + "' uses quasiIdStrategy: "
+            + strategy
+            + ", which only works on a date or timestamp, but its type is "
+            + jdbcTypeName(sqlType)
+            + ". Use quasiIdStrategy: SYNTHESISE instead.");
+  }
+
+  /** Whether a role is reserved: it has no transformation yet (SPEC §4.1). */
+  private static boolean isReserved(ColumnRole role) {
+    return switch (role) {
+      case BIOMETRIC_MEDIA, SPATIAL_GEOMETRY, ARRAY_ELEMENT, NETWORK_INET, JSON_DOCUMENT -> true;
+      default -> false;
+    };
   }
 
   /**

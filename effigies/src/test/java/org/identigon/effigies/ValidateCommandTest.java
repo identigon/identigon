@@ -102,8 +102,46 @@ class ValidateCommandTest {
 
     assertEquals(0, code, "err: " + err.toString(StandardCharsets.UTF_8));
     assertTrue(
-        out.toString(StandardCharsets.UTF_8).contains("Policy is valid against 1 discovered table"),
+        out.toString(StandardCharsets.UTF_8).contains("it covers 1 of 1 discovered table"),
         out.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void tablesMissingFromEitherSideAreNamed(@TempDir Path tempDir) throws Exception {
+    String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+    try (Connection conn = DriverManager.getConnection(url, "sa", "");
+        Statement stmt = conn.createStatement()) {
+      stmt.execute("CREATE TABLE person (id BIGINT PRIMARY KEY)");
+      stmt.execute("CREATE TABLE audit_log (id BIGINT PRIMARY KEY)");
+    }
+    Path policy = tempDir.resolve("policy.yaml");
+    Files.writeString(
+        policy,
+        """
+        tables:
+          PERSON:
+            columns:
+              ID:
+                role: PRIMARY_KEY
+          PRESON:
+            columns:
+              ID:
+                role: PRIMARY_KEY
+        """);
+
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    int code =
+        ValidateCommand.run(
+            new SimpleDataSource(url, "sa", ""),
+            policy,
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(out, true, StandardCharsets.UTF_8));
+
+    String outStr = out.toString(StandardCharsets.UTF_8);
+    assertEquals(0, code, outStr);
+    assertTrue(outStr.contains("it covers 1 of 2 discovered table"), outStr);
+    assertTrue(outStr.contains("will not be copied: AUDIT_LOG"), outStr);
+    assertTrue(outStr.contains("not in the source schema: PRESON"), outStr);
   }
 
   @Test

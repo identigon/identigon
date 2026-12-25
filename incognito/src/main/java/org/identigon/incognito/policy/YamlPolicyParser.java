@@ -4,15 +4,21 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
+import org.identigon.incognito.api.DistinguishingLint;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.QuasiIdStrategy;
 import org.identigon.incognito.api.RedactionStrategy;
+import org.identigon.incognito.api.SaltMode;
+import org.identigon.incognito.api.StructuralUniquenessMode;
 import org.identigon.incognito.api.SurrogateStrategy;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -79,166 +85,93 @@ public class YamlPolicyParser {
   }
 
   /**
-   * Parses an anonymisation policy from an InputStream.
+   * Parses an anonymisation policy from an InputStream. Every unrecognised key and invalid value in
+   * the file is reported in one exception, each naming where it is and, for a setting with a fixed
+   * set of values, what is allowed.
    *
    * @param inputStream InputStream containing YAML content.
    * @return Parsed AnonymisationPolicy object.
    * @throws IncognitoException.ConfigException if parsing fails or YAML is invalid.
    */
-  @SuppressWarnings("unchecked")
   public AnonymisationPolicy parse(InputStream inputStream)
       throws IncognitoException.ConfigException {
     try {
       Yaml yaml = new Yaml(new SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-      Map<String, Object> root = yaml.load(inputStream);
-      if (root == null) {
-        return AnonymisationPolicy.builder().build(); // Empty config
-      }
-
+      // Collected across the whole file before anything is thrown, matching SchemaDiscoveryStage's
+      // "report every issue in one run" fail-closed convention (SPEC §7.2).
+      List<String> problems = new ArrayList<>();
       AnonymisationPolicy.Builder builder = AnonymisationPolicy.builder();
+      Object document = yaml.load(inputStream);
+      parseRoot(new Node(document, "the policy root", problems), builder);
 
-      // Every unrecognised key is collected across the whole file before anything is thrown,
-      // matching SchemaDiscoveryStage's "report every issue in one run" fail-closed
-      // convention (SPEC §7.2) rather than the author fixing one typo per run.
-      List<String> unrecognisedKeys = new ArrayList<>();
-      for (String key : root.keySet()) {
-        if (!KNOWN_ROOT_KEYS.contains(key) && !RETIRED_ROOT_KEYS.contains(key)) {
-          unrecognisedKeys.add("'" + key + "' at the policy root");
-        }
-      }
-
-      // RETIRED_ROOT_KEYS (`autoInfer`) are ignored rather than rejected: they mean nothing, but a
-      // leftover no-op key in an otherwise-valid pre-v2.0.0 file shouldn't fail the parse.
-      if (root.containsKey("maxCategoricalCardinality")) {
-        builder.maxCategoricalCardinality((Integer) root.get("maxCategoricalCardinality"));
-      }
-      if (root.containsKey("distinguishingLint")) {
-        builder.distinguishingLint(
-            org.identigon.incognito.api.DistinguishingLint.valueOf(
-                String.valueOf(root.get("distinguishingLint")).toUpperCase(Locale.ROOT)));
-      }
-      if (root.containsKey("structuralUniqueness")) {
-        builder.structuralUniqueness(
-            org.identigon.incognito.api.StructuralUniquenessMode.valueOf(
-                String.valueOf(root.get("structuralUniqueness")).toUpperCase(Locale.ROOT)));
-      }
-      if (root.containsKey("structuralRarenessK")) {
-        builder.structuralRarenessK((Integer) root.get("structuralRarenessK"));
-      }
-      if (root.containsKey("saltMode")) {
-        builder.saltMode(
-            org.identigon.incognito.api.SaltMode.valueOf(
-                String.valueOf(root.get("saltMode")).toUpperCase(Locale.ROOT)));
-      }
-
-      if (root.containsKey("tables")) {
-        Map<String, Map<String, Object>> tables =
-            (Map<String, Map<String, Object>>) root.get("tables");
-        for (Map.Entry<String, Map<String, Object>> tableEntry : tables.entrySet()) {
-          String tableName = requireStringName(tableEntry, "table");
-          Map<String, Object> tableNode = tableEntry.getValue();
-
-          if (tableNode != null) {
-            for (String key : tableNode.keySet()) {
-              if (!KNOWN_TABLE_KEYS.contains(key)) {
-                unrecognisedKeys.add("'" + key + "' in table '" + tableName + "'");
-              }
-            }
-          }
-
-          TablePolicy.Builder tableBuilder = TablePolicy.builder(tableName);
-          if (tableNode != null && tableNode.containsKey("columns")) {
-            Map<String, Map<String, Object>> columns =
-                (Map<String, Map<String, Object>>) tableNode.get("columns");
-            for (Map.Entry<String, Map<String, Object>> colEntry : columns.entrySet()) {
-              String colName = requireStringName(colEntry, "column in table '" + tableName + "'");
-              Map<String, Object> colNode = colEntry.getValue();
-
-              ColumnPolicy.Builder colBuilder = ColumnPolicy.builder(colName);
-              if (colNode != null) {
-                for (String key : colNode.keySet()) {
-                  if (!KNOWN_COLUMN_KEYS.contains(key)) {
-                    unrecognisedKeys.add(
-                        "'" + key + "' on column '" + colName + "' in table '" + tableName + "'");
-                  }
-                }
-                // colNode.get("X") != null, not containsKey("X"): `scaffold` always emits every
-                // key with a blank value (e.g. "role:" with nothing after the colon - a YAML
-                // null, present but unset), specifically so a human/agent fills it in. containsKey
-                // is true for that blank entry too, and ColumnRole.valueOf("NULL") would throw a
-                // cryptic IllegalArgumentException instead of leaving the field null for the
-                // fail-closed validation (SPEC §7.2) to report clearly.
-                if (colNode.get("role") != null) {
-                  colBuilder.role(
-                      ColumnRole.valueOf(
-                          String.valueOf(colNode.get("role")).toUpperCase(Locale.ROOT)));
-                }
-                if (colNode.get("surrogateStrategy") != null) {
-                  colBuilder.surrogateStrategy(
-                      SurrogateStrategy.valueOf(
-                          String.valueOf(colNode.get("surrogateStrategy"))
-                              .toUpperCase(Locale.ROOT)));
-                }
-                if (colNode.get("directIdStrategy") != null) {
-                  colBuilder.directIdStrategy(
-                      DirectIdStrategy.valueOf(
-                          String.valueOf(colNode.get("directIdStrategy"))
-                              .toUpperCase(Locale.ROOT)));
-                }
-                if (colNode.get("quasiIdStrategy") != null) {
-                  colBuilder.quasiIdStrategy(
-                      QuasiIdStrategy.valueOf(
-                          String.valueOf(colNode.get("quasiIdStrategy")).toUpperCase(Locale.ROOT)));
-                }
-                if (colNode.get("redactionStrategy") != null) {
-                  colBuilder.redactionStrategy(
-                      RedactionStrategy.valueOf(
-                          String.valueOf(colNode.get("redactionStrategy"))
-                              .toUpperCase(Locale.ROOT)));
-                }
-                if (colNode.get("redactionConstant") != null) {
-                  colBuilder.redactionConstant(String.valueOf(colNode.get("redactionConstant")));
-                }
-                if (colNode.containsKey("distinguishing")) {
-                  colBuilder.distinguishing((Boolean) colNode.get("distinguishing"));
-                }
-                if (colNode.containsKey("jitterDays")) {
-                  colBuilder.jitterDays((Integer) colNode.get("jitterDays"));
-                }
-                if (colNode.containsKey("coherenceGroup")) {
-                  colBuilder.coherenceGroup(String.valueOf(colNode.get("coherenceGroup")));
-                }
-                if (colNode.containsKey("references")) {
-                  Map<String, String> ref = (Map<String, String>) colNode.get("references");
-                  colBuilder.references(ref.get("table"), ref.get("column"));
-                }
-                if (colNode.containsKey("derivedFrom")) {
-                  Map<String, String> df = (Map<String, String>) colNode.get("derivedFrom");
-                  colBuilder.derivedFrom(df.get("table"), df.get("column"));
-                }
-              }
-              tableBuilder.column(colBuilder.build());
-            }
-          }
-          builder.table(tableBuilder.build());
-        }
-      }
-
-      if (!unrecognisedKeys.isEmpty()) {
+      if (!problems.isEmpty()) {
         throw new IncognitoException.ConfigException(
-            "Unrecognised policy key(s): "
-                + unrecognisedKeys.size()
-                + " found - fix all at"
-                + " once, not one run at a time:\n  - "
-                + String.join("\n  - ", unrecognisedKeys));
+            problems.size()
+                + " problem(s) in the policy - fix all at once, not one run at a time:\n  - "
+                + String.join("\n  - ", problems));
       }
-
       return builder.build();
     } catch (IncognitoException.ConfigException e) {
       throw e; // already the right shape/message - don't re-wrap it below
     } catch (Exception e) {
       throw new IncognitoException.ConfigException("Failed to parse YAML policy", e);
     }
+  }
+
+  private static void parseRoot(Node root, AnonymisationPolicy.Builder builder) {
+    root.rejectUnknownKeys(KNOWN_ROOT_KEYS, RETIRED_ROOT_KEYS);
+    root.integer("maxCategoricalCardinality", builder::maxCategoricalCardinality);
+    root.integer("structuralRarenessK", builder::structuralRarenessK);
+    root.constant("distinguishingLint", DistinguishingLint.values(), builder::distinguishingLint);
+    root.constant(
+        "structuralUniqueness", StructuralUniquenessMode.values(), builder::structuralUniqueness);
+    root.constant("saltMode", SaltMode.values(), builder::saltMode);
+
+    Node tables = root.child("tables", "'tables'");
+    for (Map.Entry<?, ?> tableEntry : tables.entries()) {
+      String tableName = requireStringName(tableEntry, "table");
+      Node table = new Node(tableEntry.getValue(), "table '" + tableName + "'", root.problems);
+      table.rejectUnknownKeys(KNOWN_TABLE_KEYS, Set.of());
+
+      TablePolicy.Builder tableBuilder = TablePolicy.builder(tableName);
+      for (Map.Entry<?, ?> colEntry :
+          table.child("columns", "'columns' in table '" + tableName + "'").entries()) {
+        String colName = requireStringName(colEntry, "column in table '" + tableName + "'");
+        String where = "column '" + colName + "' in table '" + tableName + "'";
+        tableBuilder.column(
+            parseColumn(colName, new Node(colEntry.getValue(), where, root.problems)));
+      }
+      builder.table(tableBuilder.build());
+    }
+  }
+
+  private static ColumnPolicy parseColumn(String colName, Node column) {
+    column.rejectUnknownKeys(KNOWN_COLUMN_KEYS, Set.of());
+    ColumnPolicy.Builder builder = ColumnPolicy.builder(colName);
+    column.constant("role", usableRoles(), builder::role);
+    column.constant("surrogateStrategy", SurrogateStrategy.values(), builder::surrogateStrategy);
+    column.constant("directIdStrategy", DirectIdStrategy.values(), builder::directIdStrategy);
+    column.constant("quasiIdStrategy", QuasiIdStrategy.values(), builder::quasiIdStrategy);
+    column.constant("redactionStrategy", RedactionStrategy.values(), builder::redactionStrategy);
+    column.text("redactionConstant", builder::redactionConstant);
+    column.bool("distinguishing", builder::distinguishing);
+    column.integer("jitterDays", builder::jitterDays);
+    column.text("coherenceGroup", builder::coherenceGroup);
+    column.tableAndColumn("references", builder::references);
+    column.tableAndColumn("derivedFrom", builder::derivedFrom);
+    return builder.build();
+  }
+
+  /** The roles a policy may assign: all but the reserved ones (SPEC §4.1). */
+  private static ColumnRole[] usableRoles() {
+    return Arrays.stream(ColumnRole.values())
+        .filter(role ->
+            switch (role) {
+              case BIOMETRIC_MEDIA, SPATIAL_GEOMETRY, ARRAY_ELEMENT, NETWORK_INET, JSON_DOCUMENT ->
+                  false;
+              default -> true;
+            })
+        .toArray(ColumnRole[]::new);
   }
 
   /**
@@ -257,5 +190,121 @@ public class YamlPolicyParser {
             + " name was read as "
             + (key == null ? "null" : "a " + key.getClass().getSimpleName() + " (" + key + ")")
             + ", not text - quote the name in the policy, e.g. \"on\": or \"2024\":");
+  }
+
+  /** Receives a {@code { table: ..., column: ... }} setting. */
+  @FunctionalInterface
+  private interface TableAndColumn {
+    void accept(String table, String column);
+  }
+
+  /**
+   * One block of settings in the file. Each reader passes on a value that is present and valid,
+   * records a problem for one that is present and invalid, and does nothing for one that is absent
+   * or blank: {@code scaffold} writes every setting blank ({@code role:} with nothing after it), so
+   * blank means "not decided yet" and is left for the fail-closed validation (SPEC §7.2) to report.
+   */
+  private static final class Node {
+    private final Map<?, ?> values;
+    private final String where;
+    private final List<String> problems;
+
+    Node(Object value, String where, List<String> problems) {
+      this.where = where;
+      this.problems = problems;
+      if (value instanceof Map<?, ?> map) {
+        this.values = map;
+      } else {
+        this.values = Map.of();
+        if (value != null) {
+          problems.add(where + " must be a block of 'name: value' settings, not a single value");
+        }
+      }
+    }
+
+    Set<? extends Map.Entry<?, ?>> entries() {
+      return values.entrySet();
+    }
+
+    Node child(String key, String childWhere) {
+      return new Node(values.get(key), childWhere, problems);
+    }
+
+    void rejectUnknownKeys(Set<String> known, Set<String> retired) {
+      for (Object key : values.keySet()) {
+        String name = String.valueOf(key);
+        if (!known.contains(name) && !retired.contains(name)) {
+          problems.add(
+              "unrecognised setting '"
+                  + name
+                  + "' at "
+                  + where
+                  + " - allowed: "
+                  + known.stream().sorted().collect(Collectors.joining(", ")));
+        }
+      }
+    }
+
+    <E extends Enum<E>> void constant(String key, E[] allowed, Consumer<E> setter) {
+      Object raw = values.get(key);
+      if (raw == null) {
+        return;
+      }
+      String wanted = String.valueOf(raw).toUpperCase(Locale.ROOT);
+      for (E candidate : allowed) {
+        if (candidate.name().equals(wanted)) {
+          setter.accept(candidate);
+          return;
+        }
+      }
+      reject(
+          key,
+          raw,
+          "one of " + Arrays.stream(allowed).map(E::name).collect(Collectors.joining(", ")));
+    }
+
+    void integer(String key, Consumer<Integer> setter) {
+      Object raw = values.get(key);
+      if (raw instanceof Integer number) {
+        setter.accept(number);
+      } else if (raw != null) {
+        reject(key, raw, "a whole number");
+      }
+    }
+
+    void bool(String key, Consumer<Boolean> setter) {
+      Object raw = values.get(key);
+      if (raw instanceof Boolean flag) {
+        setter.accept(flag);
+      } else if (raw != null) {
+        reject(key, raw, "true or false, without quotes");
+      }
+    }
+
+    void text(String key, Consumer<String> setter) {
+      Object raw = values.get(key);
+      if (raw != null) {
+        setter.accept(String.valueOf(raw));
+      }
+    }
+
+    void tableAndColumn(String key, TableAndColumn setter) {
+      Object raw = values.get(key);
+      if (raw == null) {
+        return;
+      }
+      if (raw instanceof Map<?, ?> map
+          && map.keySet().equals(Set.of("table", "column"))
+          && map.get("table") instanceof String table
+          && map.get("column") instanceof String column) {
+        setter.accept(table, column);
+      } else {
+        reject(key, raw, "{ table: <table name>, column: <column name> }");
+      }
+    }
+
+    private void reject(String key, Object raw, String allowed) {
+      problems.add("'" + key + ": " + raw + "' at " + where + " is not valid - use " + allowed);
+    }
   }
 }

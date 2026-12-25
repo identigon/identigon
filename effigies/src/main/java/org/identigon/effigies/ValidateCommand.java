@@ -4,8 +4,10 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.core.SchemaDiscoveryStage;
@@ -75,7 +77,29 @@ class ValidateCommand {
       // ConfigException through on failure.
       new SchemaDiscoveryStage().validate(tables, policy);
 
-      out.println("Policy is valid against " + tables.size() + " discovered table(s).");
+      Set<String> discovered =
+          tables.stream()
+              .map(SchemaInspector.TableMetadata::tableName)
+              .collect(Collectors.toCollection(LinkedHashSet::new));
+      Set<String> declared = policy.tables().keySet();
+      List<String> notCloned = discovered.stream().filter(t -> !declared.contains(t)).toList();
+      List<String> notFound = declared.stream().filter(t -> !discovered.contains(t)).toList();
+
+      out.println(
+          "Policy is valid: it covers "
+              + (discovered.size() - notCloned.size())
+              + " of "
+              + discovered.size()
+              + " discovered table(s).");
+      if (!notCloned.isEmpty()) {
+        out.println(
+            "Warning: not in the policy, so their rows will not be copied: "
+                + String.join(", ", notCloned));
+      }
+      if (!notFound.isEmpty()) {
+        out.println(
+            "Warning: in the policy but not in the source schema: " + String.join(", ", notFound));
+      }
       return 0;
     } catch (IncognitoException.ConfigException e) {
       err.println("Error: " + e.getMessage() + CliErrors.causesOnly(e));
