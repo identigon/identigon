@@ -115,7 +115,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             droppedForeignKeys = dialect.dropForeignKeysReferencing(probe, cyclicParents);
           } catch (SQLException e) {
             throw new IncognitoException.ConfigException(
-                "These target tables have foreign keys that form a loop: "
+                "These target tables have cyclic foreign keys (they form a loop): "
                     + plan.cyclicTablesToUpdatePass2()
                     + ". Loading them means switching off foreign key checks, which the target user"
                     + " is not allowed to do. Connect to the target as a superuser, or as the owner"
@@ -124,7 +124,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           }
           if (droppedForeignKeys.isEmpty()) {
             throw new IncognitoException.ConfigException(
-                "These target tables have foreign keys that form a loop: "
+                "These target tables have cyclic foreign keys (they form a loop): "
                     + plan.cyclicTablesToUpdatePass2()
                     + ". Loading them means switching off foreign key checks, which needs a"
                     + " superuser on this database. Connect to the target as a superuser.");
