@@ -1,6 +1,7 @@
 ---
-status: "proposed"
+status: "accepted"
 date: 2026-12-25
+decision-makers: David Conneely
 ---
 
 # 39. Which names do policy files use for the generators?
