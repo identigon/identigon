@@ -52,8 +52,9 @@ wrongly-typed source value reach the target unnoticed. Scenarios, and the spec g
 
 The README, quickstart, command output, error messages and DPIA report no longer make a command-line
 user learn `alterego`, `incognito` and `effigies`. Check the site's Getting Started page the same
-way: name one tool, `identigon`, and use the released `identigon.jar`. Put the per-subproject pages
-(their own entry below) under a section for library users.
+way: name one tool, `identigon`, and use the released `identigon.jar`. Once a release includes the
+new generator names (`EMAIL`, not `ALTEREGO_EMAIL`), use them in its examples. Put the
+per-subproject pages (their own entry below) under a section for library users.
 
 ## Write a column-classification guide for policy authors
 
@@ -67,16 +68,13 @@ identify a person on its own?"), every setting each role needs and allows, and w
 needs a stable public URL for the scaffold and `validate` output to link to, so the site is its
 natural home. Add that link to the notes `scaffold` writes once the page exists.
 
-## Plainer names in the policy vocabulary
+## Give the generator for a `QUASI_ID` column its own setting
 
-**Type:** feature - **Importance:** medium - **Effort:** medium **Project:** incognito
+**Type:** feature - **Importance:** low - **Effort:** medium **Project:** incognito
 
-Every `directIdStrategy` value carries an `ALTEREGO_` prefix that names an internal library rather
-than what happens to the data, `ALTEREGO_GENERIC` hides that it carries no fictionality guarantee,
-and `directIdStrategy` also serves as the generator hint on `QUASI_ID` columns. Needs an ADR:
-unprefixed spellings, a descriptive name for the generic strategy, old spellings as deprecated
-aliases or a clean break, and whether the Java enum changes or only the YAML. See
-`docs/plan/incognito-plainer-policy-vocabulary.md`.
+A `QUASI_ID` column names its generator with `directIdStrategy`, although it is not a `DIRECT_ID`. A
+neutral name, such as `generator`, would be right for both roles. Needs a decision record, and the
+current setting would have to stay as a deprecated alias.
 
 ## Read the whole source from one consistent snapshot
 
@@ -201,8 +199,7 @@ that engine. Until this lands, portability is not a claim the project makes.
 Running the CLI today means installing Java 25 and calling `java -jar identigon.jar`, or building
 the repository for the quickstart. A `jlink`/`jpackage` bundle per platform (or a native image, if
 the JDBC drivers and SnakeYAML allow) would give users an `identigon` command with no runtime to
-install. That matches the one-tool presentation above and removes the Java 25 barrier for
-organisations standardised on older runtimes.
+install. That removes the Java 25 barrier for organisations standardised on older runtimes.
 
 ## Revisit excluding `effigies.jar` from the GitHub Release assets
 

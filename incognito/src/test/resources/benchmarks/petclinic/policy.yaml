@@ -5,8 +5,8 @@ tables:
   vets:
     columns:
       id:         { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      first_name: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
+      first_name: { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:  { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
   specialties:
     columns:
       id:   { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
@@ -22,15 +22,15 @@ tables:
   owners:
     columns:
       id:         { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      first_name: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
-      address:    { role: DIRECT_ID,   directIdStrategy: ALTEREGO_STREET_ADDRESS }
-      city:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_CITY }
-      telephone:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
+      first_name: { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:  { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
+      address:    { role: DIRECT_ID,   directIdStrategy: STREET_ADDRESS }
+      city:       { role: DIRECT_ID,   directIdStrategy: CITY }
+      telephone:  { role: DIRECT_ID,   directIdStrategy: PHONE }
   pets:
     columns:
       id:         { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      name:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_GENERIC }
+      name:       { role: DIRECT_ID,   directIdStrategy: SHAPE_PRESERVING }
       birth_date: { role: QUASI_ID,    quasiIdStrategy: SYNTHESISE }
       type_id:    { role: FOREIGN_KEY, references: { table: types, column: id } }
       owner_id:   { role: FOREIGN_KEY, references: { table: owners, column: id } }

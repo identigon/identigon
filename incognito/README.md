@@ -73,7 +73,7 @@ tables:
   customers:
     columns:
       id: { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      email: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_EMAIL }
+      email: { role: DIRECT_ID,   directIdStrategy: EMAIL }
       dob: { role: QUASI_ID,    quasiIdStrategy: SYNTHESISE }
       status: { role: PAYLOAD }   # operational data - kept real
 ```

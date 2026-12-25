@@ -71,7 +71,8 @@ class RunCommand {
     // YamlPolicyParser, so the two parses cannot disagree.
     String saltMode;
     try {
-      AnonymisationPolicy policy = new YamlPolicyParser().parse(policyPath);
+      AnonymisationPolicy policy =
+          new YamlPolicyParser(warning -> out.println("Warning: " + warning)).parse(policyPath);
       saltMode = policy.saltMode().name().toLowerCase(Locale.ROOT);
     } catch (Exception e) {
       err.println("Error: failed to parse policy file: " + CliErrors.causeChain(e));

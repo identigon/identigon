@@ -70,6 +70,35 @@ class ValidateCommandTest {
   }
 
   @Test
+  void anOldGeneratorNameStillPassesWithAWarning(@TempDir Path tempDir) throws Exception {
+    String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+    try (Connection conn = DriverManager.getConnection(url, "sa", "");
+        Statement stmt = conn.createStatement()) {
+      stmt.execute("CREATE TABLE person (email VARCHAR(100))");
+    }
+    Path policy = tempDir.resolve("policy.yaml");
+    Files.writeString(
+        policy,
+        """
+        tables:
+          PERSON:
+            columns:
+              EMAIL: { role: DIRECT_ID, directIdStrategy: ALTEREGO_EMAIL }
+        """);
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    int code =
+        ValidateCommand.run(
+            new SimpleDataSource(url, "sa", ""),
+            policy,
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+
+    assertEquals(0, code);
+    String text = out.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("Warning: ") && text.contains("ALTEREGO_EMAIL with EMAIL"), text);
+  }
+
+  @Test
   void aValidPolicyPassesAgainstItsSchema(@TempDir Path tempDir) throws Exception {
     String url = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
     try (Connection conn = DriverManager.getConnection(url, "sa", "");

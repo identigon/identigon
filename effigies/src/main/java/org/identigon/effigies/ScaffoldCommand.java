@@ -285,11 +285,12 @@ class ScaffoldCommand {
         heuristic
             .strategy()
             .map(s ->
-                Setting.suggested("directIdStrategy", s, "other kinds are listed under DIRECT_ID"))
+                Setting.suggested(
+                    "directIdStrategy", s.policyName(), "other kinds are listed under DIRECT_ID"))
             .orElseGet(() ->
                 Setting.suggested(
                     "directIdStrategy",
-                    DirectIdStrategy.ALTEREGO_GENERIC,
+                    DirectIdStrategy.ALTEREGO_GENERIC.policyName(),
                     "no generator fits exactly; this one MAY LOOK REAL")));
     return settings;
   }

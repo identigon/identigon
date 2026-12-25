@@ -81,7 +81,7 @@ default policy file.
   after a schema migration. On success it reports how many of the discovered tables the policy
   covers, and names every discovered table the policy leaves out (its rows are not copied) and every
   policy table the schema does not have. Neither changes the exit code: leaving a table out is a
-  supported choice.
+  supported choice. Like `run`, it also warns about deprecated value names (incognito spec §6).
 - **`run`** - execute incognito against a finished `policy.yaml` plus source/target connection
   details, producing the clone and surfacing the DPIA report (JSON / HTML / Markdown). The policy
   declares the salt **mode**; the salt **bytes** for fixed-salt modes come from out-of-band input.

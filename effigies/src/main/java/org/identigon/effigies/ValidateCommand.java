@@ -70,7 +70,8 @@ class ValidateCommand {
    */
   static int run(DataSource sourceDs, Path policyPath, PrintStream out, PrintStream err) {
     try {
-      AnonymisationPolicy policy = new YamlPolicyParser().parse(policyPath);
+      AnonymisationPolicy policy =
+          new YamlPolicyParser(warning -> out.println("Warning: " + warning)).parse(policyPath);
       List<SchemaInspector.TableMetadata> tables = new SchemaInspector().inspect(sourceDs);
       // Return value is per-table auto-infer suggestions, always empty on success (SPEC §7.2:
       // an unclassified column always fails closed) - nothing to do with it here but let the

@@ -41,47 +41,47 @@ tables:
   employee:   # self-referential FK reports_to + reassigned INT PK
     columns:
       employee_id: { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      last_name:   { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
-      first_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
+      last_name:   { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
+      first_name:  { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
       title:       { role: PAYLOAD }
       reports_to:  { role: FOREIGN_KEY, references: { table: employee, column: employee_id } }
       birth_date:  { role: QUASI_ID,    quasiIdStrategy: SYNTHESISE }
       hire_date:   { role: PAYLOAD }
-      address:     { role: DIRECT_ID,   directIdStrategy: ALTEREGO_STREET_ADDRESS }
-      city:        { role: DIRECT_ID,   directIdStrategy: ALTEREGO_CITY }
-      # No typed state/region generator exists; ALTEREGO_GENERIC is the declared, no-guarantee
+      address:     { role: DIRECT_ID,   directIdStrategy: STREET_ADDRESS }
+      city:        { role: DIRECT_ID,   directIdStrategy: CITY }
+      # No typed state/region generator exists; SHAPE_PRESERVING is the declared, no-guarantee
       # choice a hint-less character-type SYNTHESISE would otherwise make silently (ADR-0031).
-      state:       { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: ALTEREGO_GENERIC }
+      state:       { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: SHAPE_PRESERVING }
       country:     { role: PAYLOAD }
-      postal_code: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_POSTCODE }
-      phone:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
-      fax:         { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
-      email:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_EMAIL }
+      postal_code: { role: DIRECT_ID,   directIdStrategy: POSTCODE }
+      phone:       { role: DIRECT_ID,   directIdStrategy: PHONE }
+      fax:         { role: DIRECT_ID,   directIdStrategy: PHONE }
+      email:       { role: DIRECT_ID,   directIdStrategy: EMAIL }
   customer:
     columns:
       customer_id:    { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      first_name:     { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:      { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
-      company:        { role: DIRECT_ID,   directIdStrategy: ALTEREGO_ORGANISATION }
-      address:        { role: DIRECT_ID,   directIdStrategy: ALTEREGO_STREET_ADDRESS }
-      city:           { role: DIRECT_ID,   directIdStrategy: ALTEREGO_CITY }
-      state:          { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: ALTEREGO_GENERIC }
+      first_name:     { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:      { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
+      company:        { role: DIRECT_ID,   directIdStrategy: ORGANISATION }
+      address:        { role: DIRECT_ID,   directIdStrategy: STREET_ADDRESS }
+      city:           { role: DIRECT_ID,   directIdStrategy: CITY }
+      state:          { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: SHAPE_PRESERVING }
       country:        { role: PAYLOAD }
-      postal_code:    { role: DIRECT_ID,   directIdStrategy: ALTEREGO_POSTCODE }
-      phone:          { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
-      fax:            { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
-      email:          { role: DIRECT_ID,   directIdStrategy: ALTEREGO_EMAIL }
+      postal_code:    { role: DIRECT_ID,   directIdStrategy: POSTCODE }
+      phone:          { role: DIRECT_ID,   directIdStrategy: PHONE }
+      fax:            { role: DIRECT_ID,   directIdStrategy: PHONE }
+      email:          { role: DIRECT_ID,   directIdStrategy: EMAIL }
       support_rep_id: { role: FOREIGN_KEY, references: { table: employee, column: employee_id } }
   invoice:
     columns:
       invoice_id:          { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
       customer_id:         { role: FOREIGN_KEY, references: { table: customer, column: customer_id } }
       invoice_date:        { role: PAYLOAD }
-      billing_address:     { role: DIRECT_ID,   directIdStrategy: ALTEREGO_STREET_ADDRESS }
-      billing_city:        { role: DIRECT_ID,   directIdStrategy: ALTEREGO_CITY }
-      billing_state:       { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: ALTEREGO_GENERIC }
+      billing_address:     { role: DIRECT_ID,   directIdStrategy: STREET_ADDRESS }
+      billing_city:        { role: DIRECT_ID,   directIdStrategy: CITY }
+      billing_state:       { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: SHAPE_PRESERVING }
       billing_country:     { role: PAYLOAD }
-      billing_postal_code: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_POSTCODE }
+      billing_postal_code: { role: DIRECT_ID,   directIdStrategy: POSTCODE }
       total:               { role: PAYLOAD }
   invoice_line:
     columns:

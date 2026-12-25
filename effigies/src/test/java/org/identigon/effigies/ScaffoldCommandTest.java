@@ -253,7 +253,7 @@ class ScaffoldCommandTest {
     assertTrue(
         content.contains("role: # suggested: DIRECT_ID - the name looks like an email address"),
         content);
-    assertTrue(content.contains("directIdStrategy: # suggested: ALTEREGO_EMAIL"), content);
+    assertTrue(content.contains("directIdStrategy: # suggested: EMAIL"), content);
     new YamlPolicyParser()
         .parse(tempDir.toPath().resolve("policy.scaffold.yaml"))
         .tables()
@@ -274,11 +274,11 @@ class ScaffoldCommandTest {
     for (ColumnRole role : PolicyGuide.USABLE_ROLES) {
       assertTrue(header.contains("#   " + role + " - "), role + " in:\n" + header);
     }
-    Stream.of(
-            DirectIdStrategy.values(),
-            QuasiIdStrategy.values(),
-            RedactionStrategy.values(),
-            SurrogateStrategy.values())
+    for (DirectIdStrategy generator : DirectIdStrategy.values()) {
+      assertTrue(header.contains("      " + generator.policyName() + " "), generator.name());
+    }
+    assertFalse(header.contains("ALTEREGO"), header);
+    Stream.of(QuasiIdStrategy.values(), RedactionStrategy.values(), SurrogateStrategy.values())
         .flatMap(Arrays::stream)
         .forEach(value -> assertTrue(header.contains(value + " "), value + " in:\n" + header));
     for (String elsewhere : List.of("docs/", "Javadoc", "\u00a7", "SPEC", "JSON_DOCUMENT")) {

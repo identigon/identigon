@@ -12,6 +12,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.identigon.incognito.api.ColumnRole;
@@ -372,6 +374,55 @@ class YamlConfigTest {
         assertThrows(IncognitoException.ConfigException.class, () -> parser.parse(inputStream));
     assertTrue(ex.getMessage().contains("'saltMode: personal'"), ex.getMessage());
     assertTrue(ex.getMessage().contains("EPHEMERAL, PERSISTENT, REPRODUCIBLE"), ex.getMessage());
+  }
+
+  @Test
+  void everyGeneratorIsAcceptedByItsNewNameAndWithAWarningByItsOldOne() {
+    String yaml =
+        """
+        tables:
+          users:
+            columns:
+              val: { role: DIRECT_ID, directIdStrategy: %s }
+        """;
+    for (DirectIdStrategy generator : DirectIdStrategy.values()) {
+      for (String name : List.of(generator.policyName(), generator.name())) {
+        List<String> warnings = new ArrayList<>();
+        AnonymisationPolicy policy =
+            new YamlPolicyParser(warnings::add)
+                .parse(
+                    new ByteArrayInputStream(
+                        yaml.formatted(name).getBytes(StandardCharsets.UTF_8)));
+        assertEquals(
+            generator, policy.tables().get("users").columns().get("val").directIdStrategy(), name);
+        if (name.equals(generator.name())) {
+          assertEquals(1, warnings.size(), name);
+          assertTrue(
+              warnings.getFirst().contains(name + " with " + generator.policyName()),
+              warnings.getFirst());
+        } else {
+          assertEquals(List.of(), warnings, name);
+        }
+      }
+    }
+    assertEquals("SHAPE_PRESERVING", DirectIdStrategy.ALTEREGO_GENERIC.policyName());
+  }
+
+  @Test
+  void anUnknownGeneratorIsRejectedOfferingOnlyTheNewNames() {
+    IncognitoException.ConfigException ex =
+        assertThrows(
+            IncognitoException.ConfigException.class,
+            () ->
+                parse(
+                    """
+                    tables:
+                      users:
+                        columns:
+                          val: { role: DIRECT_ID, directIdStrategy: GENERIC }
+                    """));
+    assertTrue(ex.getMessage().contains("SHAPE_PRESERVING"), ex.getMessage());
+    assertFalse(ex.getMessage().contains("ALTEREGO"), ex.getMessage());
   }
 
   private static AnonymisationPolicy parse(String yaml) {

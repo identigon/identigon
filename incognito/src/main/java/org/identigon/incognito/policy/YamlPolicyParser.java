@@ -9,7 +9,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
@@ -61,8 +64,24 @@ public class YamlPolicyParser {
           "references",
           "derivedFrom");
 
-  /** Creates a YAML policy parser. */
-  public YamlPolicyParser() {}
+  private final Consumer<String> warnings;
+
+  /** Creates a YAML policy parser that ignores warnings. */
+  public YamlPolicyParser() {
+    this(_ -> {
+      // Callers of this constructor did not ask for warnings.
+    });
+  }
+
+  /**
+   * Creates a YAML policy parser that reports deprecated values.
+   *
+   * @param warnings receives a message, after a successful parse, if the policy uses any value that
+   *     is still accepted but has been renamed
+   */
+  public YamlPolicyParser(Consumer<String> warnings) {
+    this.warnings = warnings;
+  }
 
   /**
    * Parses an anonymisation policy from a YAML file path.
@@ -99,10 +118,11 @@ public class YamlPolicyParser {
       Yaml yaml = new Yaml(new SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
       // Collected across the whole file before anything is thrown, matching SchemaDiscoveryStage's
       // "report every issue in one run" fail-closed convention (SPEC §7.2).
-      List<String> problems = new ArrayList<>();
+      Findings findings = new Findings(new ArrayList<>(), new TreeMap<>());
+      List<String> problems = findings.problems();
       AnonymisationPolicy.Builder builder = AnonymisationPolicy.builder();
       Object document = yaml.load(inputStream);
-      parseRoot(new Node(document, "the policy root", problems), builder);
+      parseRoot(new Node(document, "the policy root", findings), builder);
 
       if (!problems.isEmpty()) {
         throw new IncognitoException.ConfigException(
@@ -110,7 +130,15 @@ public class YamlPolicyParser {
                 + " problem(s) in the policy - fix all at once, not one run at a time:\n  - "
                 + String.join("\n  - ", problems));
       }
-      return builder.build();
+      AnonymisationPolicy policy = builder.build();
+      if (!findings.renamed().isEmpty()) {
+        warnings.accept(
+            "the policy uses old names, which still work but are deprecated. Replace "
+                + findings.renamed().entrySet().stream()
+                    .map(name -> name.getKey() + " with " + name.getValue())
+                    .collect(Collectors.joining(", ")));
+      }
+      return policy;
     } catch (IncognitoException.ConfigException e) {
       throw e; // already the right shape/message - don't re-wrap it below
     } catch (Exception e) {
@@ -130,7 +158,7 @@ public class YamlPolicyParser {
     Node tables = root.child("tables", "'tables'");
     for (Map.Entry<?, ?> tableEntry : tables.entries()) {
       String tableName = requireStringName(tableEntry, "table");
-      Node table = new Node(tableEntry.getValue(), "table '" + tableName + "'", root.problems);
+      Node table = new Node(tableEntry.getValue(), "table '" + tableName + "'", root.findings);
       table.rejectUnknownKeys(KNOWN_TABLE_KEYS, Set.of());
 
       TablePolicy.Builder tableBuilder = TablePolicy.builder(tableName);
@@ -139,7 +167,7 @@ public class YamlPolicyParser {
         String colName = requireStringName(colEntry, "column in table '" + tableName + "'");
         String where = "column '" + colName + "' in table '" + tableName + "'";
         tableBuilder.column(
-            parseColumn(colName, new Node(colEntry.getValue(), where, root.problems)));
+            parseColumn(colName, new Node(colEntry.getValue(), where, root.findings)));
       }
       builder.table(tableBuilder.build());
     }
@@ -150,7 +178,7 @@ public class YamlPolicyParser {
     ColumnPolicy.Builder builder = ColumnPolicy.builder(colName);
     column.constant("role", usableRoles(), builder::role);
     column.constant("surrogateStrategy", SurrogateStrategy.values(), builder::surrogateStrategy);
-    column.constant("directIdStrategy", DirectIdStrategy.values(), builder::directIdStrategy);
+    column.generator(builder::directIdStrategy);
     column.constant("quasiIdStrategy", QuasiIdStrategy.values(), builder::quasiIdStrategy);
     column.constant("redactionStrategy", RedactionStrategy.values(), builder::redactionStrategy);
     column.text("redactionConstant", builder::redactionConstant);
@@ -199,6 +227,14 @@ public class YamlPolicyParser {
   }
 
   /**
+   * What reading the file turned up.
+   *
+   * @param problems every reason the policy is not valid
+   * @param renamed each deprecated value used, mapped to its replacement
+   */
+  private record Findings(List<String> problems, SortedMap<String, String> renamed) {}
+
+  /**
    * One block of settings in the file. Each reader passes on a value that is present and valid,
    * records a problem for one that is present and invalid, and does nothing for one that is absent
    * or blank: {@code scaffold} writes every setting blank ({@code role:} with nothing after it), so
@@ -207,17 +243,19 @@ public class YamlPolicyParser {
   private static final class Node {
     private final Map<?, ?> values;
     private final String where;
-    private final List<String> problems;
+    private final Findings findings;
 
-    Node(Object value, String where, List<String> problems) {
+    Node(Object value, String where, Findings findings) {
       this.where = where;
-      this.problems = problems;
+      this.findings = findings;
       if (value instanceof Map<?, ?> map) {
         this.values = map;
       } else {
         this.values = Map.of();
         if (value != null) {
-          problems.add(where + " must be a block of 'name: value' settings, not a single value");
+          findings
+              .problems()
+              .add(where + " must be a block of 'name: value' settings, not a single value");
         }
       }
     }
@@ -227,32 +265,52 @@ public class YamlPolicyParser {
     }
 
     Node child(String key, String childWhere) {
-      return new Node(values.get(key), childWhere, problems);
+      return new Node(values.get(key), childWhere, findings);
     }
 
     void rejectUnknownKeys(Set<String> known, Set<String> retired) {
       for (Object key : values.keySet()) {
         String name = String.valueOf(key);
         if (!known.contains(name) && !retired.contains(name)) {
-          problems.add(
-              "unrecognised setting '"
-                  + name
-                  + "' at "
-                  + where
-                  + " - allowed: "
-                  + known.stream().sorted().collect(Collectors.joining(", ")));
+          findings
+              .problems()
+              .add(
+                  "unrecognised setting '"
+                      + name
+                      + "' at "
+                      + where
+                      + " - allowed: "
+                      + known.stream().sorted().collect(Collectors.joining(", ")));
         }
       }
     }
 
     <E extends Enum<E>> void constant(String key, E[] allowed, Consumer<E> setter) {
+      constant(key, allowed, E::name, setter);
+    }
+
+    /** Reads {@code directIdStrategy}, also accepting the names it used to have (ADR-0039). */
+    void generator(Consumer<DirectIdStrategy> setter) {
+      String wanted = String.valueOf(values.get("directIdStrategy")).toUpperCase(Locale.ROOT);
+      for (DirectIdStrategy candidate : DirectIdStrategy.values()) {
+        if (candidate.name().equals(wanted)) {
+          findings.renamed().put(candidate.name(), candidate.policyName());
+          setter.accept(candidate);
+          return;
+        }
+      }
+      constant("directIdStrategy", DirectIdStrategy.values(), DirectIdStrategy::policyName, setter);
+    }
+
+    private <E> void constant(
+        String key, E[] allowed, Function<E, String> nameOf, Consumer<E> setter) {
       Object raw = values.get(key);
       if (raw == null) {
         return;
       }
       String wanted = String.valueOf(raw).toUpperCase(Locale.ROOT);
       for (E candidate : allowed) {
-        if (candidate.name().equals(wanted)) {
+        if (nameOf.apply(candidate).equals(wanted)) {
           setter.accept(candidate);
           return;
         }
@@ -260,7 +318,7 @@ public class YamlPolicyParser {
       reject(
           key,
           raw,
-          "one of " + Arrays.stream(allowed).map(E::name).collect(Collectors.joining(", ")));
+          "one of " + Arrays.stream(allowed).map(nameOf).collect(Collectors.joining(", ")));
     }
 
     void integer(String key, Consumer<Integer> setter) {
@@ -304,7 +362,9 @@ public class YamlPolicyParser {
     }
 
     private void reject(String key, Object raw, String allowed) {
-      problems.add("'" + key + ": " + raw + "' at " + where + " is not valid - use " + allowed);
+      findings
+          .problems()
+          .add("'" + key + ": " + raw + "' at " + where + " is not valid - use " + allowed);
     }
   }
 }

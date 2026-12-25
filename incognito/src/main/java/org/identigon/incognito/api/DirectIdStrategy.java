@@ -76,5 +76,15 @@ public enum DirectIdStrategy {
    * for names and addresses, where the preserved shape (e.g. the capitalisation of {@code
    * McDonald}) is itself identifying - use the typed generators above.
    */
-  ALTEREGO_GENERIC
+  ALTEREGO_GENERIC;
+
+  /**
+   * The name a policy file uses for this strategy: the constant's own name without {@code
+   * ALTEREGO_}, except that {@link #ALTEREGO_GENERIC} is {@code SHAPE_PRESERVING}.
+   *
+   * @return the policy-file name, e.g. {@code EMAIL}
+   */
+  public String policyName() {
+    return this == ALTEREGO_GENERIC ? "SHAPE_PRESERVING" : name().substring("ALTEREGO_".length());
+  }
 }

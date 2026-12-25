@@ -49,6 +49,6 @@ Index of decision records. Only **accepted** records bind.
 
 ## Non-binding
 
-| Record | Status | Date | Question |
-| ------ | ------ | ---- | -------- |
-| _none_ | -      | -    | -        |
+| Record                                                    | Status     | Date       | Question                                            |
+| --------------------------------------------------------- | ---------- | ---------- | --------------------------------------------------- |
+| [ADR-0039](0039-names-policy-files-use-for-generators.md) | `proposed` | 2026-12-25 | Which names do policy files use for the generators? |

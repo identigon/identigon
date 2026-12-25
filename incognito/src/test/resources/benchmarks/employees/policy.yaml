@@ -6,8 +6,8 @@ tables:
     columns:
       emp_no:     { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
       birth_date: { role: QUASI_ID,    quasiIdStrategy: SYNTHESISE }       # strongly-identifying DOB (§7.3 #5)
-      first_name: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
+      first_name: { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:  { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
       gender:     { role: PAYLOAD }
       hire_date:  { role: PAYLOAD }
   department:
@@ -43,5 +43,5 @@ tables:
       id:         { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
       operation:  { role: PAYLOAD }
       query:      { role: PAYLOAD }
-      user_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_GENERIC }   # DB username = identifiable
+      user_name:  { role: DIRECT_ID,   directIdStrategy: SHAPE_PRESERVING }   # DB username = identifiable
       changed_at: { role: PAYLOAD }

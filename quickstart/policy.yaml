@@ -20,23 +20,23 @@ tables:
       # --- Direct identifiers: always replaced with fictional values ----------------------
       full_name:
         role: DIRECT_ID
-        directIdStrategy: ALTEREGO_NAME
+        directIdStrategy: NAME
       email:
         role: DIRECT_ID
-        directIdStrategy: ALTEREGO_EMAIL       # RFC 2606 reserved domain - never a real mailbox
+        directIdStrategy: EMAIL       # RFC 2606 reserved domain - never a real mailbox
       phone:
         role: DIRECT_ID
-        directIdStrategy: ALTEREGO_PHONE
+        directIdStrategy: PHONE
       nino:
         role: DIRECT_ID
-        directIdStrategy: ALTEREGO_NINO  # guaranteed-fictional "QQ" prefix
+        directIdStrategy: NINO  # guaranteed-fictional "QQ" prefix
       bank_account:
         role: DIRECT_ID
         # No bank-account generator exists yet, so this falls back to the generic strategy, which
         # keeps the source value's length and digit/letter pattern but - unlike every strategy above -
         # carries NO fictionality guarantee. Good enough to sever the link to the real account;
         # don't rely on the *output* looking obviously fake the way the NI number above does.
-        directIdStrategy: ALTEREGO_GENERIC
+        directIdStrategy: SHAPE_PRESERVING
 
       # --- Quasi-identifiers: always fabricated, several strategies on show -----------------------
       date_of_birth:
@@ -46,7 +46,7 @@ tables:
       postcode:
         role: QUASI_ID
         quasiIdStrategy: SYNTHESISE
-        directIdStrategy: ALTEREGO_POSTCODE  # typed hint on a QUASI_ID: synthesise via the postcode
+        directIdStrategy: POSTCODE  # typed hint on a QUASI_ID: synthesise via the postcode
                                               # generator instead of a shape-preserving scramble
 
       # --- Sensitive: kept real or fabricated per the declared `distinguishing` flag -------------

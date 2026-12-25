@@ -224,7 +224,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + "' in table '"
                     + table.tableName()
                     + "' needs a directIdStrategy, the kind of value to replace it with: "
-                    + choices(DirectIdStrategy.values())
+                    + generatorChoices()
                     + ".");
           }
         } else if (colPol.role() == ColumnRole.QUASI_ID) {
@@ -352,8 +352,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + table.tableName()
               + "' uses SYNTHESISE on text, so it also needs a directIdStrategy, the kind of"
               + " value to replace it with: "
-              + choices(DirectIdStrategy.values())
-              + ". ALTEREGO_GENERIC keeps the shape of the original, so its values may look real.");
+              + generatorChoices()
+              + ". SHAPE_PRESERVING keeps the shape of the original, so its values may look real.");
     } else {
       failures.add(
           "QUASI_ID column '"
@@ -364,7 +364,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + jdbcTypeName(sqlType)
               + ") is neither text nor a date, so it also needs a directIdStrategy, the kind of"
               + " value to replace it with: "
-              + choices(DirectIdStrategy.values())
+              + generatorChoices()
               + ". To empty the column instead, use role SENSITIVE with distinguishing: true and"
               + " redactionStrategy: CLEAR.");
     }
@@ -442,6 +442,12 @@ public final class SchemaDiscoveryStage implements PipelineStage {
   private static <E extends Enum<E>> String choices(E[] values) {
     return java.util.Arrays.stream(values)
         .map(E::name)
+        .collect(java.util.stream.Collectors.joining(", "));
+  }
+
+  private static String generatorChoices() {
+    return java.util.Arrays.stream(DirectIdStrategy.values())
+        .map(DirectIdStrategy::policyName)
         .collect(java.util.stream.Collectors.joining(", "));
   }
 

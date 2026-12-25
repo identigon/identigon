@@ -180,11 +180,11 @@ public final class AnonymisationReportBuilder {
                               : "SURROGATE";
                       case DIRECT_ID ->
                           colPol.directIdStrategy() != null
-                              ? colPol.directIdStrategy().toString()
+                              ? colPol.directIdStrategy().policyName()
                               : "FABRICATE";
                       case UNIQUE_CANDIDATE_KEY ->
                           (colPol.directIdStrategy() != null
-                                  ? colPol.directIdStrategy().toString()
+                                  ? colPol.directIdStrategy().policyName()
                                   : "FABRICATE")
                               + " (unique)";
                       case QUASI_ID ->

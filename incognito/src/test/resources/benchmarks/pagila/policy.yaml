@@ -11,18 +11,18 @@ tables:
   city:
     columns:
       city_id:     { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      city:        { role: DIRECT_ID,   directIdStrategy: ALTEREGO_CITY }
+      city:        { role: DIRECT_ID,   directIdStrategy: CITY }
       country_id:  { role: FOREIGN_KEY, references: { table: country, column: country_id } }
       last_update: { role: PAYLOAD }
   address:
     columns:
       address_id:  { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      address:     { role: DIRECT_ID,   directIdStrategy: ALTEREGO_STREET_ADDRESS }
+      address:     { role: DIRECT_ID,   directIdStrategy: STREET_ADDRESS }
       address2:    { role: PAYLOAD }   # a single constant (empty) value in Sakila - nothing to fabricate
-      district:    { role: DIRECT_ID,   directIdStrategy: ALTEREGO_GENERIC }
+      district:    { role: DIRECT_ID,   directIdStrategy: SHAPE_PRESERVING }
       city_id:     { role: FOREIGN_KEY, references: { table: city, column: city_id } }
-      postal_code: { role: DIRECT_ID,   directIdStrategy: ALTEREGO_POSTCODE }
-      phone:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_PHONE }
+      postal_code: { role: DIRECT_ID,   directIdStrategy: POSTCODE }
+      phone:       { role: DIRECT_ID,   directIdStrategy: PHONE }
       last_update: { role: PAYLOAD }
   actor:
     columns:
@@ -75,23 +75,23 @@ tables:
   staff:
     columns:
       staff_id:    { role: PRIMARY_KEY, surrogateStrategy: PASSTHROUGH_SURROGATE }
-      first_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:   { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
+      first_name:  { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:   { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
       address_id:  { role: FOREIGN_KEY, references: { table: address, column: address_id } }
-      email:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_EMAIL }
+      email:       { role: DIRECT_ID,   directIdStrategy: EMAIL }
       store_id:    { role: FOREIGN_KEY, references: { table: store, column: store_id } }
       active:      { role: PAYLOAD }
-      username:    { role: DIRECT_ID,   directIdStrategy: ALTEREGO_GENERIC }
-      password:    { role: DIRECT_ID,   directIdStrategy: ALTEREGO_GENERIC }
+      username:    { role: DIRECT_ID,   directIdStrategy: SHAPE_PRESERVING }
+      password:    { role: DIRECT_ID,   directIdStrategy: SHAPE_PRESERVING }
       last_update: { role: PAYLOAD }
       picture:     { role: SENSITIVE,   distinguishing: true, redactionStrategy: CLEAR }   # staff face image = biometric PII -> drop
   customer:
     columns:
       customer_id: { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
       store_id:    { role: FOREIGN_KEY, references: { table: store, column: store_id } }
-      first_name:  { role: DIRECT_ID,   directIdStrategy: ALTEREGO_FIRST_NAME }
-      last_name:   { role: DIRECT_ID,   directIdStrategy: ALTEREGO_LAST_NAME }
-      email:       { role: DIRECT_ID,   directIdStrategy: ALTEREGO_EMAIL }
+      first_name:  { role: DIRECT_ID,   directIdStrategy: FIRST_NAME }
+      last_name:   { role: DIRECT_ID,   directIdStrategy: LAST_NAME }
+      email:       { role: DIRECT_ID,   directIdStrategy: EMAIL }
       address_id:  { role: FOREIGN_KEY, references: { table: address, column: address_id } }
       activebool:  { role: PAYLOAD }
       create_date: { role: PAYLOAD }

@@ -2,6 +2,7 @@ package org.identigon.effigies;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
@@ -74,7 +75,8 @@ final class PolicyGuide {
               Replaced with a fictional value.
               directIdStrategy (required) - the kind of value to generate:
           """
-              + options(DirectIdStrategy.values(), PolicyGuide::describe);
+              + options(
+                  DirectIdStrategy.values(), DirectIdStrategy::policyName, PolicyGuide::describe);
       case QUASI_ID ->
           """
           helps to identify a person when combined with other columns: a date of
@@ -189,12 +191,18 @@ final class PolicyGuide {
   }
 
   /** One indented line per value, with the descriptions lined up. */
-  private static <E extends Enum<E>> String options(
-      E[] values, java.util.function.Function<E, String> describe) {
-    int width = Arrays.stream(values).mapToInt(v -> v.name().length()).max().orElse(0);
+  private static <E extends Enum<E>> String options(E[] values, Function<E, String> describe) {
+    return options(values, E::name, describe);
+  }
+
+  private static <E> String options(
+      E[] values, Function<E, String> nameOf, Function<E, String> describe) {
+    int width = Arrays.stream(values).mapToInt(v -> nameOf.apply(v).length()).max().orElse(0);
     return Arrays.stream(values)
-        .map(v ->
-            "      " + v.name() + " ".repeat(width - v.name().length()) + " - " + describe.apply(v))
+        .map(v -> {
+          String name = nameOf.apply(v);
+          return "      " + name + " ".repeat(width - name.length()) + " - " + describe.apply(v);
+        })
         .collect(Collectors.joining("\n"));
   }
 

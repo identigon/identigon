@@ -29,6 +29,10 @@ restating them here too would be the same fact in two places.
   skill now present one tool, `identigon`. They no longer require a command-line user to know the
   names of its modules, or cite specification sections, decision records or Java class names. The
   report's title is now "Identigon Anonymisation Report", and `version` prints only the version.
+- **incognito:** `directIdStrategy` values in a policy file no longer start with `ALTEREGO_`: write
+  `EMAIL`, not `ALTEREGO_EMAIL`. `ALTEREGO_GENERIC` is now `SHAPE_PRESERVING`. The old names still
+  work and give the same output, but are deprecated; `validate` and `run` name the replacements. The
+  `transformation` text in the DPIA report uses the new names. The Java constants are unchanged.
 - **effigies:** A scaffolded policy now explains itself. It opens with what to do next, what each
   role means, the settings each one needs and the values they accept, and gives a reason beside each
   suggestion. `scaffold` then prints how many columns still need a decision and the `validate`

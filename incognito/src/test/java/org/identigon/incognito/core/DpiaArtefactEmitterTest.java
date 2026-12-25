@@ -24,7 +24,7 @@ class DpiaArtefactEmitterTest {
             new AnonymisationReport.ColumnAction(
                 "email",
                 ColumnRole.DIRECT_ID,
-                "ALTEREGO_EMAIL",
+                "EMAIL",
                 List.of("a@example.com", "b@example.com", "c@example.com"),
                 true),
             new AnonymisationReport.ColumnAction(
@@ -132,7 +132,7 @@ class DpiaArtefactEmitterTest {
 
     assertTrue(md.contains("# Identigon Anonymisation Report"), "has a title");
     assertTrue(md.contains("customers"), "table name present");
-    assertTrue(md.contains("ALTEREGO_EMAIL"), "column action present");
+    assertTrue(md.contains("EMAIL"), "column action present");
     assertTrue(md.contains("**Salt mode:**"), "salt mode disclosed");
     assertTrue(md.contains("Source-Value Survival"), "survival section rendered");
     assertTrue(md.contains("Misdeclaration Lint"), "lint section rendered");
@@ -143,7 +143,7 @@ class DpiaArtefactEmitterTest {
     assertTrue(md.contains("| a@example.com |"), "sample value row rendered");
     assertTrue(
         md.contains("Fictionality Verified |"), "per-column fictionality-verified header rendered");
-    assertTrue(md.contains("| ALTEREGO_EMAIL | yes |"), "checked column rendered as verified");
+    assertTrue(md.contains("| EMAIL | yes |"), "checked column rendered as verified");
     assertTrue(md.contains("| KEEP | — |"), "unchecked column rendered with no claim");
     for (String internal : new String[] {"SPEC", "\u00a7", "Incognito"}) {
       assertFalse(md.contains(internal), "a reviewer cannot look up " + internal);

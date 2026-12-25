@@ -491,7 +491,7 @@ removes any ambiguity about which enum applies: `surrogateStrategy` (PK), `direc
 (DIRECT_ID / UNIQUE_CANDIDATE_KEY), `quasiIdStrategy` (QUASI_ID), `redactionStrategy` (SENSITIVE). A
 `SENSITIVE` column also requires a `distinguishing: true | false` flag (§4.1), and a `DIRECT_ID`
 column requires `directIdStrategy` to be present (§4.1) - `UNIQUE_CANDIDATE_KEY` does not; it
-defaults to `ALTEREGO_GENERIC`. `references`/`derivedFrom` are nested `{ table, column }` maps.
+defaults to `SHAPE_PRESERVING`. `references`/`derivedFrom` are nested `{ table, column }` maps.
 `redactionStrategy: CONSTANT` may optionally carry a `redactionConstant` (a fixed text placeholder,
 e.g. `"0000 0000 0000 0000"` for a card number) - text-type columns only, checked at pipeline-build
 time; the default without one is the generic `"REDACTED"`.
@@ -509,11 +509,11 @@ tables:
   customers:
     columns:
       id: { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
-      account_no: { role: UNIQUE_CANDIDATE_KEY, directIdStrategy: ALTEREGO_GENERIC }
-      full_name: { role: DIRECT_ID, directIdStrategy: ALTEREGO_NAME }
-      email: { role: DIRECT_ID, directIdStrategy: ALTEREGO_EMAIL }
+      account_no: { role: UNIQUE_CANDIDATE_KEY, directIdStrategy: SHAPE_PRESERVING }
+      full_name: { role: DIRECT_ID, directIdStrategy: NAME }
+      email: { role: DIRECT_ID, directIdStrategy: EMAIL }
       dob: { role: QUASI_ID, quasiIdStrategy: SYNTHESISE }
-      postcode: { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: ALTEREGO_POSTCODE }
+      postcode: { role: QUASI_ID, quasiIdStrategy: SYNTHESISE, directIdStrategy: POSTCODE }
       last_seen: { role: QUASI_ID, quasiIdStrategy: JITTER_DAYS, jitterDays: 14 }
       debt_recovery_flag: { role: SENSITIVE, distinguishing: false } # flag shared by many -> kept real
       case_notes: { role: SENSITIVE, distinguishing: true, redactionStrategy: CLEAR }  # free text -> redacted
@@ -527,6 +527,13 @@ tables:
       start_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
       end_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
 ```
+
+**Names of `directIdStrategy` values.** A policy file uses `DirectIdStrategy.policyName()`: the Java
+constant without its `ALTEREGO_` prefix (`EMAIL` for `ALTEREGO_EMAIL`), except that
+`ALTEREGO_GENERIC` is `SHAPE_PRESERVING`. The Java constant names are also accepted, but deprecated:
+they give the same result, and a parser created with `YamlPolicyParser(Consumer<String> warnings)`
+passes on one message naming each one used and its replacement. Validation messages and the DPIA
+report use the policy-file names.
 
 **Unrecognised keys fail closed.** `YamlPolicyParser` rejects any key at the policy root, inside a
 table block, or inside a column block that it does not read - every issue across the whole file is
@@ -605,7 +612,9 @@ public interface IncognitoPipeline {
     }
 }
 
-public enum DirectIdStrategy {ALTEREGO_NAME, ALTEREGO_FIRST_NAME, ALTEREGO_LAST_NAME, ALTEREGO_ORGANISATION, ALTEREGO_CITY, ALTEREGO_STREET_ADDRESS, ALTEREGO_POSTCODE, ALTEREGO_EMAIL, ALTEREGO_PHONE, ALTEREGO_DOMAIN, ALTEREGO_URL, ALTEREGO_NINO, ALTEREGO_NHS_NUMBER, ALTEREGO_PASSPORT_NUMBER, ALTEREGO_DRIVING_LICENCE_NUMBER, ALTEREGO_GENERIC}
+public enum DirectIdStrategy {ALTEREGO_NAME, ALTEREGO_FIRST_NAME, ALTEREGO_LAST_NAME, ALTEREGO_ORGANISATION, ALTEREGO_CITY, ALTEREGO_STREET_ADDRESS, ALTEREGO_POSTCODE, ALTEREGO_EMAIL, ALTEREGO_PHONE, ALTEREGO_DOMAIN, ALTEREGO_URL, ALTEREGO_NINO, ALTEREGO_NHS_NUMBER, ALTEREGO_PASSPORT_NUMBER, ALTEREGO_DRIVING_LICENCE_NUMBER, ALTEREGO_GENERIC;
+    public String policyName();   // the name a policy file uses (§6): EMAIL, ..., SHAPE_PRESERVING
+}
 
 public enum QuasiIdStrategy {
     SYNTHESISE,            // fresh fictional value; distribution NOT preserved
