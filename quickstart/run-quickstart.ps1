@@ -204,9 +204,9 @@ function Invoke-Demo {
         Write-Step "Step 1/4 - discover: reading the source schema (metadata only, no row values)"
         Invoke-Checked java -jar $Jar discover --source-url $SourceUrl --source-user postgres
 
-        Write-Step "Step 2/4 - scaffold: what Identigon can classify on its own"
+        Write-Step "Step 2/4 - scaffold: writing a draft policy, with suggestions"
         Invoke-Checked java -jar $Jar scaffold --source-url $SourceUrl --source-user postgres --out (Join-Path $demoDir 'policy.draft.yaml')
-        Write-Host "(Written to $demoDir\policy.draft.yaml - open it to see the suggestions and TODOs."
+        Write-Host "(Written to $demoDir\policy.draft.yaml - open it to see the notes and suggestions."
         Write-Host " This one-shot demo uses the finished policy.yaml in this directory instead of the draft;"
         Write-Host " run '.\run-quickstart.ps1 setup' if you want to author the draft yourself.)"
 

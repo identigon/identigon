@@ -118,14 +118,14 @@ java -jar ../effigies/build/libs/identigon.jar scaffold \
   --out ./policy.draft.yaml
 ```
 
-Open `policy.draft.yaml`: `scaffold` never assigns a `role` itself - every column is left blank with
-a `# TODO classify` comment, because guessing wrong is exactly the mistake fail-closed exists to
-prevent (an unclassified column aborts `run` rather than being copied silently). What it _does_ do
-is suggest one from name-based heuristics where it recognises the column name (`email`, `phone`,
-`date_of_birth`, `nino`, ...); columns it doesn't recognise (`bank_account`, `notes`, ...) get a
-bare prompt to classify manually. Either way, you fill in every `role:` yourself. Normally this is
-where you'd hand the draft to the [Agent Skill](../.agents/skills/identigon-policy-author/) to
-finish interactively; this example skips straight to the finished result in `policy.yaml`.
+Open `policy.draft.yaml`. The notes at the top say what to do and explain each role and setting.
+`scaffold` leaves every `role` blank for you to fill in, because a wrong guess could copy personal
+data; `run` stops if any column has no role. Where it recognises a key or a column name (`email`,
+`phone`, `date_of_birth`, `nino`, ...), it writes a suggestion and the reason beside the blank
+setting. Columns it doesn't recognise (`bank_account`, `notes`, ...) are marked
+`needs your decision`. Normally this is where you'd hand the draft to the
+[Agent Skill](../.agents/skills/identigon-policy-author/) to finish interactively; this example
+skips straight to the finished result in `policy.yaml`.
 
 ## 3. Validate the policy
 

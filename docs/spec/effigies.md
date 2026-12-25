@@ -64,10 +64,16 @@ default policy file.
   identical to what the DDL says.
 - **`scaffold`** - emit a starter `policy.yaml`: every discovered column listed, discovered metadata
   as comments (including the same JDBC type names `discover` reports), **every column left
-  unclassified** (fail-closed). A draft, not a runnable config. Every table and column name loads
-  back as exactly its own text: a name YAML would otherwise read as a boolean, number or null (`on`,
-  `yes`, `2024`), or could not parse (`a:b`), is written double-quoted. Refuses to overwrite an
-  existing output file unless `--force` is given.
+  unclassified** (fail-closed). A draft, not a runnable config. The file opens with what to do next
+  and an explanation of every usable role, the settings it needs and the values each one accepts.
+  Where a key constraint or the column's name suggests a role, the settings that role needs are
+  listed blank, each with a suggested value and the reason beside it; accepting every suggestion
+  gives settings `validate` accepts. A column with no suggestion says it needs a decision. On
+  success `scaffold` prints how many columns have a suggestion, how many do not, and the `validate`
+  command to run next. Every table and column name loads back as exactly its own text: a name YAML
+  would otherwise read as a boolean, number or null (`on`, `yes`, `2024`), or could not parse
+  (`a:b`), is written double-quoted. Refuses to overwrite an existing output file unless `--force`
+  is given.
 - **`validate`** - check a `policy.yaml` against a source schema: the same fail-closed diagnostics
   `run` would raise, without a target connection or any data movement. Requires only source
   connection details (`--source-url`, `--source-user`, `IDENTIGON_SOURCE_PASSWORD`) - cheaper to

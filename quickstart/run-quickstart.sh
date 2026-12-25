@@ -156,12 +156,12 @@ cmd_demo() {
     log "Step 1/4 - discover: reading the source schema (metadata only, no row values)"
     java -jar "$JAR" discover --source-url "$SOURCE_URL" --source-user postgres
 
-    log "Step 2/4 - scaffold: what Identigon can classify on its own"
+    log "Step 2/4 - scaffold: writing a draft policy, with suggestions"
     java -jar "$JAR" scaffold --source-url "$SOURCE_URL" --source-user postgres \
         --out "$demo_dir/policy.draft.yaml"
     # printf %s, not echo: POSIX `echo` is free to interpret backslashes as escapes (dash's does,
     # by default) -- unsafe for a path that may contain them, as every Windows temp path does.
-    printf '%s\n' "(Written to $demo_dir/policy.draft.yaml - open it to see the suggestions and TODOs."
+    printf '%s\n' "(Written to $demo_dir/policy.draft.yaml - open it to see the notes and suggestions."
     printf '%s\n' " This one-shot demo uses the finished policy.yaml in this directory instead of the draft;"
     printf '%s\n' " run './run-quickstart.sh setup' if you want to author the draft yourself.)"
 

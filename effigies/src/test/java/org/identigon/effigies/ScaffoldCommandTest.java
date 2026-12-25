@@ -1,17 +1,28 @@
 package org.identigon.effigies;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Types;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import org.identigon.incognito.api.ColumnRole;
+import org.identigon.incognito.api.DirectIdStrategy;
+import org.identigon.incognito.api.QuasiIdStrategy;
+import org.identigon.incognito.api.RedactionStrategy;
+import org.identigon.incognito.api.SurrogateStrategy;
+import org.identigon.incognito.core.SchemaDiscoveryStage;
 import org.identigon.incognito.engine.SchemaInspector;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.YamlPolicyParser;
@@ -97,6 +108,9 @@ class ScaffoldCommandTest {
     assertTrue(
         Files.readString(file.toPath()).contains("tables:"),
         "the file must actually have been rewritten with a scaffold");
+    String outStr = out.toString(StandardCharsets.UTF_8);
+    assertTrue(outStr.contains("1 table(s), 1 column(s): 1 with a suggested role"), outStr);
+    assertTrue(outStr.contains("identigon.jar validate --policy"), outStr);
   }
 
   @Test
@@ -133,11 +147,11 @@ class ScaffoldCommandTest {
 
     assertTrue(content.contains("tables:"));
     assertTrue(
-        content.contains("JDBC's own name"),
+        content.contains("JDBC's own names"),
         "must disclose that reported types are JDBC's, not the database's own: " + content);
     assertTrue(content.contains("  users:"));
     assertTrue(content.contains("      id:            # type: INTEGER, pk"));
-    assertTrue(content.contains("        role:              #"));
+    assertTrue(content.contains("        role: #"));
     assertTrue(content.contains("      name:            # type: VARCHAR"));
     assertFalse(content.contains("gen_col"));
 
@@ -184,149 +198,152 @@ class ScaffoldCommandTest {
     assertEquals("\"say \\\"hi\\\"\"", ScaffoldCommand.yamlName("say \"hi\""));
   }
 
-  @Test
-  void structuralPkAndFkAreSuggestedWithAPreFilledReference(@TempDir File tempDir)
+  /** A one-table schema, with no keys unless a column is named {@code id}. */
+  private static SchemaInspector.TableMetadata table(String name, Map<String, Integer> types) {
+    return new SchemaInspector.TableMetadata(
+        name,
+        types.containsKey("id") ? List.of("id") : List.of(),
+        Map.of(),
+        List.of(),
+        List.copyOf(types.keySet()),
+        List.of(),
+        List.of(),
+        types,
+        List.of());
+  }
+
+  private static SchemaInspector.TableMetadata ordersReferencingCustomers() {
+    return new SchemaInspector.TableMetadata(
+        "orders",
+        List.of("id"),
+        Map.of("customer_id", "customers"),
+        List.of(),
+        List.of("id", "customer_id"),
+        List.of(),
+        List.of(),
+        Map.of("id", Types.BIGINT, "customer_id", Types.BIGINT),
+        List.of(
+            new SchemaInspector.ForeignKeyConstraint(
+                "customers", List.of("customer_id"), List.of("id"))));
+  }
+
+  private static String scaffold(File dir, SchemaInspector.TableMetadata... tables)
       throws Exception {
-    File file = new File(tempDir, "policy.scaffold.yaml");
-
-    SchemaInspector.TableMetadata customers =
-        new SchemaInspector.TableMetadata(
-            "customers",
-            List.of("id"),
-            Map.of(),
-            List.of(),
-            List.of("id"),
-            List.of(),
-            List.of(),
-            Map.of("id", Types.INTEGER),
-            List.of());
-    SchemaInspector.TableMetadata orders =
-        new SchemaInspector.TableMetadata(
-            "orders",
-            List.of("id"),
-            Map.of("customer_id", "customers"),
-            List.of(),
-            List.of("id", "customer_id"),
-            List.of(),
-            List.of(),
-            Map.of("id", Types.INTEGER, "customer_id", Types.INTEGER),
-            List.of());
-
-    ScaffoldCommand.writeScaffold(file, List.of(customers, orders));
-    String content = Files.readString(file.toPath());
-
-    // The PK column: a structural fact, not a heuristic guess.
-    assertTrue(content.contains("Suggestion: PRIMARY_KEY, structurally discovered - not a guess"));
-    assertTrue(
-        content.contains("surrogateStrategy: # TODO if PRIMARY_KEY (Suggestion: SEQUENTIAL_LONG)"));
-
-    // The FK column: also structural, with the target's own PK column pre-filled - not left
-    // for the author to look up and retype.
-    assertTrue(
-        content.contains(
-            "Suggestion: FOREIGN_KEY -> customers, structurally discovered - not a guess"));
-    assertTrue(
-        content.contains(
-            "references:        # TODO if FOREIGN_KEY (Suggestion: {table: customers, column: "
-                + "id})"));
+    File file = new File(dir, "policy.scaffold.yaml");
+    ScaffoldCommand.writeScaffold(file, List.of(tables));
+    return Files.readString(file.toPath());
   }
 
   @Test
-  void directIdSuggestionIncludesAMatchingStrategyStub(@TempDir File tempDir) throws Exception {
-    File file = new File(tempDir, "policy.scaffold.yaml");
+  void suggestionsGiveAReasonAndLeaveEverySettingBlank(@TempDir File tempDir) throws Exception {
+    String content =
+        scaffold(
+            tempDir,
+            table("customers", Map.of("id", Types.BIGINT, "email", Types.VARCHAR)),
+            ordersReferencingCustomers());
 
-    SchemaInspector.TableMetadata customers =
-        new SchemaInspector.TableMetadata(
-            "customers",
-            List.of(),
-            Map.of(),
-            List.of(),
-            List.of("email"),
-            List.of(),
-            List.of(),
-            Map.of("email", Types.VARCHAR),
-            List.of());
-
-    ScaffoldCommand.writeScaffold(file, List.of(customers));
-    String content = Files.readString(file.toPath());
-
-    assertTrue(content.contains("Suggestion: DIRECT_ID based on EMAIL_PATTERN"));
     assertTrue(
-        content.contains("directIdStrategy:  # TODO if DIRECT_ID (Suggestion: ALTEREGO_EMAIL)"));
+        content.contains("role: # suggested: PRIMARY_KEY - this is the table's primary key"),
+        content);
+    assertTrue(
+        content.contains("role: # suggested: FOREIGN_KEY - a foreign key to table customers"),
+        content);
+    assertTrue(
+        content.contains("references: # suggested: { table: customers, column: id }"), content);
+    assertTrue(
+        content.contains("role: # suggested: DIRECT_ID - the name looks like an email address"),
+        content);
+    assertTrue(content.contains("directIdStrategy: # suggested: ALTEREGO_EMAIL"), content);
+    new YamlPolicyParser()
+        .parse(tempDir.toPath().resolve("policy.scaffold.yaml"))
+        .tables()
+        .values()
+        .forEach(t -> t.columns().values().forEach(c -> assertNull(c.role(), c.columnName())));
   }
 
   @Test
-  void quasiIdSuggestionIncludesADirectIdStrategyHintStub(@TempDir File tempDir) throws Exception {
-    File file = new File(tempDir, "policy.scaffold.yaml");
+  void aColumnWithNoSuggestionSaysItNeedsADecision(@TempDir File tempDir) throws Exception {
+    String content = scaffold(tempDir, table("t", Map.of("notes", Types.VARCHAR)));
+    assertTrue(content.contains("role: # needs your decision: DIRECT_ID | QUASI_ID"), content);
+  }
 
-    SchemaInspector.TableMetadata customers =
-        new SchemaInspector.TableMetadata(
-            "customers",
-            List.of(),
-            Map.of(),
-            List.of(),
-            List.of("postcode"),
-            List.of(),
-            List.of(),
-            Map.of("postcode", Types.VARCHAR),
-            List.of());
+  /** Every usable role and strategy is explained, and nothing sends the reader to other files. */
+  @Test
+  void theHeaderExplainsEveryRoleAndValueWithoutPointingElsewhere() {
+    String header = PolicyGuide.header();
+    for (ColumnRole role : PolicyGuide.USABLE_ROLES) {
+      assertTrue(header.contains("#   " + role + " - "), role + " in:\n" + header);
+    }
+    Stream.of(
+            DirectIdStrategy.values(),
+            QuasiIdStrategy.values(),
+            RedactionStrategy.values(),
+            SurrogateStrategy.values())
+        .flatMap(Arrays::stream)
+        .forEach(value -> assertTrue(header.contains(value + " "), value + " in:\n" + header));
+    for (String elsewhere : List.of("docs/", "Javadoc", "\u00a7", "SPEC", "JSON_DOCUMENT")) {
+      assertFalse(header.contains(elsewhere), elsewhere);
+    }
+    header.lines().forEach(line -> assertTrue(line.length() <= 100, line));
+  }
 
-    ScaffoldCommand.writeScaffold(file, List.of(customers));
-    String content = Files.readString(file.toPath());
+  /**
+   * Taking every suggestion must give a policy that validates, so the draft can never recommend a
+   * value or a combination that the engine rejects.
+   */
+  @Test
+  void acceptingEverySuggestionGivesAValidPolicy(@TempDir File tempDir) throws Exception {
+    Map<String, Integer> types =
+        Map.ofEntries(
+            Map.entry("id", Types.BIGINT),
+            Map.entry("email", Types.VARCHAR),
+            Map.entry("phone", Types.VARCHAR),
+            Map.entry("first_name", Types.VARCHAR),
+            Map.entry("last_name", Types.VARCHAR),
+            Map.entry("full_name", Types.VARCHAR),
+            Map.entry("nhs_number", Types.VARCHAR),
+            Map.entry("nino", Types.VARCHAR),
+            Map.entry("ssn", Types.VARCHAR),
+            Map.entry("passport", Types.VARCHAR),
+            Map.entry("driving_licence", Types.VARCHAR),
+            Map.entry("card_number", Types.VARCHAR),
+            Map.entry("postcode", Types.VARCHAR),
+            Map.entry("dob", Types.DATE),
+            Map.entry("dob_as_text", Types.VARCHAR));
+    SchemaInspector.TableMetadata customers = table("customers", types);
+    SchemaInspector.TableMetadata orders = ordersReferencingCustomers();
 
-    assertTrue(content.contains("Suggestion: QUASI_ID based on POSTCODE_PATTERN"));
-    assertTrue(
-        content.contains("directIdStrategy:  # TODO if QUASI_ID (Suggestion: ALTEREGO_POSTCODE)"));
+    String accepted =
+        scaffold(tempDir, customers, orders)
+            .replaceAll("(?m)^( +\\w+:) # suggested: (.+?) - .*$", "$1 $2");
+    AnonymisationPolicy policy =
+        new YamlPolicyParser()
+            .parse(new ByteArrayInputStream(accepted.getBytes(StandardCharsets.UTF_8)));
+
+    assertDoesNotThrow(
+        () -> new SchemaDiscoveryStage().validate(List.of(customers, orders), policy), accepted);
   }
 
   @Test
-  void quasiIdSuggestionWithNoTypedGeneratorGetsNoStub(@TempDir File tempDir) throws Exception {
-    File file = new File(tempDir, "policy.scaffold.yaml");
-
-    SchemaInspector.TableMetadata employees =
+  void aCompositeForeignKeyIsNotAskedForReferences(@TempDir File tempDir) throws Exception {
+    SchemaInspector.TableMetadata chapter =
         new SchemaInspector.TableMetadata(
-            "employees",
+            "chapter",
             List.of(),
-            Map.of(),
+            Map.of("author_id", "authorship", "book_id", "authorship"),
             List.of(),
-            List.of("date_of_birth"),
+            List.of("author_id", "book_id"),
             List.of(),
             List.of(),
-            Map.of("date_of_birth", Types.DATE),
-            List.of());
+            Map.of("author_id", Types.BIGINT, "book_id", Types.BIGINT),
+            List.of(
+                new SchemaInspector.ForeignKeyConstraint(
+                    "authorship",
+                    List.of("author_id", "book_id"),
+                    List.of("author_id", "book_id"))));
 
-    ScaffoldCommand.writeScaffold(file, List.of(employees));
-    String content = Files.readString(file.toPath());
-
-    // DOB_PATTERN infers QUASI_ID, but a temporal SYNTHESISE needs no hint (SPEC Appendix B) -
-    // no directIdStrategy stub should be suggested.
-    assertTrue(content.contains("Suggestion: QUASI_ID based on DOB_PATTERN"));
-    assertFalse(content.contains("directIdStrategy"));
-  }
-
-  @Test
-  void sensitiveSuggestionIncludesADistinguishingStub(@TempDir File tempDir) throws Exception {
-    File file = new File(tempDir, "policy.scaffold.yaml");
-
-    SchemaInspector.TableMetadata customers =
-        new SchemaInspector.TableMetadata(
-            "customers",
-            List.of(),
-            Map.of(),
-            List.of(),
-            List.of("card_number"),
-            List.of(),
-            List.of(),
-            Map.of("card_number", Types.VARCHAR),
-            List.of());
-
-    ScaffoldCommand.writeScaffold(file, List.of(customers));
-    String content = Files.readString(file.toPath());
-
-    assertTrue(content.contains("Suggestion: SENSITIVE based on CREDIT_CARD_PATTERN"));
-    assertTrue(
-        content.contains(
-            "distinguishing:    # TODO if SENSITIVE (true|false - does this alone identify "
-                + "someone?)"));
+    String content = scaffold(tempDir, chapter);
+    assertTrue(content.contains("suggested: FOREIGN_KEY"), content);
+    assertFalse(content.contains("        references:"), content);
   }
 }

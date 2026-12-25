@@ -6,16 +6,20 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.sql.Types;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
+import org.identigon.incognito.api.QuasiIdStrategy;
+import org.identigon.incognito.api.RedactionStrategy;
+import org.identigon.incognito.api.SurrogateStrategy;
 import org.identigon.incognito.engine.SchemaInspector;
 
 class ScaffoldCommand {
@@ -70,8 +74,26 @@ class ScaffoldCommand {
     SchemaInspector inspector = new SchemaInspector();
     try {
       List<SchemaInspector.TableMetadata> tables = inspector.inspect(dataSource);
-      writeScaffold(file, tables);
-      out.println("Scaffold written to " + file);
+      Summary summary = writeScaffold(file, tables);
+      out.println("Draft policy written to " + file);
+      out.println(
+          "  "
+              + tables.size()
+              + " table(s), "
+              + summary.columns()
+              + " column(s): "
+              + summary.suggested()
+              + " with a suggested role to check, "
+              + (summary.columns() - summary.suggested())
+              + " with no suggestion.");
+      out.println();
+      out.println(
+          "Next: open the file and give every column a role. The notes at its top explain them.");
+      out.println("Then check it, repeating until it passes:");
+      out.println(
+          "  java -jar identigon.jar validate --policy \""
+              + file
+              + "\" --source-url <url> --source-user <user>");
       return 0;
     } catch (Exception e) {
       err.println("Error: " + CliErrors.causeChain(e));
@@ -79,28 +101,24 @@ class ScaffoldCommand {
     }
   }
 
-  static void writeScaffold(File file, List<SchemaInspector.TableMetadata> tables)
+  /** How many columns a draft lists, and how many of those carry a suggested role. */
+  record Summary(int columns, int suggested) {}
+
+  static Summary writeScaffold(File file, List<SchemaInspector.TableMetadata> tables)
       throws IOException {
     // Explicit UTF-8, not the platform-default charset a bare FileWriter would use -- a schema
     // with non-ASCII table/column names must round-trip correctly regardless of the OS this
     // runs on (the platform default is not UTF-8 on Windows).
     try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
-      PolicyInferrer inferrer = new PolicyInferrer();
       Map<String, SchemaInspector.TableMetadata> tablesByName = new HashMap<>();
       for (SchemaInspector.TableMetadata t : tables) {
         tablesByName.put(t.tableName(), t);
       }
 
-      writer.write(
-          "# The `type:` shown against each column below is JDBC's own name, not necessarily "
-              + "the\n");
-      writer.write(
-          "# database's - e.g. PostgreSQL's BOOLEAN reports here as JDBC's BIT, and TEXT as "
-              + "VARCHAR.\n");
-      writer.write(
-          "# Still a reliable input for choosing a strategy, just not identical to what the DDL "
-              + "says.\n");
-      writer.write("tables:\n");
+      int columns = 0;
+      int suggested = 0;
+      writer.write(PolicyGuide.header());
+      writer.write("\ntables:\n");
       for (SchemaInspector.TableMetadata table : tables) {
         writer.write("  " + yamlName(table.tableName()) + ":\n");
         writer.write("    columns:\n");
@@ -114,9 +132,21 @@ class ScaffoldCommand {
                   + ":            # "
                   + ColumnMetadataFormatter.format(table, col)
                   + "\n");
-          writeRoleStub(writer, table, col, tablesByName, inferrer);
+          List<Setting> settings = suggest(table, col, tablesByName);
+          columns++;
+          if (settings.isEmpty()) {
+            writer.write(
+                "        role: # needs your decision: DIRECT_ID | QUASI_ID | SENSITIVE | PAYLOAD"
+                    + " (see Roles above)\n");
+          } else {
+            suggested++;
+            for (Setting setting : settings) {
+              writer.write("        " + setting.key() + ": # " + setting.note() + "\n");
+            }
+          }
         }
       }
+      return new Summary(columns, suggested);
     }
   }
 
@@ -152,94 +182,121 @@ class ScaffoldCommand {
   }
 
   /**
-   * Writes the {@code role:} TODO stub for one column, plus - where the choice determining output
-   * quality is itself known or inferable - a second stub for it ({@code directIdStrategy}, {@code
-   * distinguishing}, {@code references}, {@code surrogateStrategy}): never assigned, only
-   * suggested, the same "suggest, never assign" pattern as {@code role:} itself. Structural facts
-   * from {@link SchemaInspector} (a column IS the primary key, or IS a foreign key) take priority
-   * over {@link PolicyInferrer}'s name-based heuristics - a known constraint outranks a guess.
+   * One blank setting in the draft and the comment beside it. Never a value: a suggestion is for
+   * the author to accept, so the setting itself stays blank and the policy keeps failing closed.
    */
-  private static void writeRoleStub(
-      BufferedWriter writer,
+  private record Setting(String key, String note) {
+    static Setting suggested(String key, Object value, String reason) {
+      return new Setting(key, "suggested: " + value + " - " + reason);
+    }
+  }
+
+  /**
+   * The settings to show for a column, {@code role} first; empty if nothing suggests a role. A key
+   * constraint is a fact about the schema, so it takes priority over a guess from the name.
+   */
+  private static List<Setting> suggest(
       SchemaInspector.TableMetadata table,
       String col,
-      Map<String, SchemaInspector.TableMetadata> tablesByName,
-      PolicyInferrer inferrer)
-      throws IOException {
-
+      Map<String, SchemaInspector.TableMetadata> tablesByName) {
     if (table.foreignKeys().containsKey(col)) {
-      String parentTable = table.foreignKeys().get(col);
-      writer.write(
-          "        role:              # TODO classify (Suggestion: FOREIGN_KEY -> "
-              + parentTable
-              + ", structurally discovered - not a guess)\n");
-      SchemaInspector.TableMetadata parent = tablesByName.get(parentTable);
-      if (parent != null && parent.primaryKeyColumns().size() == 1) {
-        writer.write(
-            "        references:        # TODO if FOREIGN_KEY (Suggestion: {table: "
-                + yamlName(parentTable)
-                + ", column: "
-                + yamlName(parent.primaryKeyColumns().get(0))
-                + "})\n");
-      } else {
-        writer.write(
-            "        references:        # TODO if FOREIGN_KEY - target table is "
-                + parentTable
-                + "; its column isn't determined here (composite or unknown PK)\n");
-      }
-      return;
+      return suggestForeignKey(table, col, tablesByName);
     }
-
     if (table.primaryKeyColumns().contains(col)) {
-      writer.write(
-          "        role:              # TODO classify (Suggestion: PRIMARY_KEY,"
-              + " structurally discovered - not a guess)\n");
-      writer.write(
-          "        surrogateStrategy: # TODO if PRIMARY_KEY (Suggestion: SEQUENTIAL_LONG)\n");
-      return;
+      return List.of(
+          Setting.suggested("role", ColumnRole.PRIMARY_KEY, "this is the table's primary key"),
+          Setting.suggested(
+              "surrogateStrategy",
+              SurrogateStrategy.SEQUENTIAL_LONG,
+              "choices: " + PolicyGuide.choices(SurrogateStrategy.values())));
+    }
+    return new PolicyInferrer()
+        .infer(col)
+        .map(heuristic -> suggestFromName(table, col, heuristic))
+        .orElse(List.of());
+  }
+
+  private static List<Setting> suggestForeignKey(
+      SchemaInspector.TableMetadata table,
+      String col,
+      Map<String, SchemaInspector.TableMetadata> tablesByName) {
+    String parentTable = table.foreignKeys().get(col);
+    Setting role =
+        Setting.suggested(
+            "role", ColumnRole.FOREIGN_KEY, "a foreign key to table " + yamlName(parentTable));
+    boolean composite =
+        table.foreignKeyConstraints().stream()
+            .anyMatch(fk -> fk.isComposite() && fk.childColumns().contains(col));
+    if (composite) {
+      return List.of(role); // resolved from the constraint itself, so needs no references
+    }
+    SchemaInspector.TableMetadata parent = tablesByName.get(parentTable);
+    if (parent != null && parent.primaryKeyColumns().size() == 1) {
+      return List.of(
+          role,
+          Setting.suggested(
+              "references",
+              "{ table: "
+                  + yamlName(parentTable)
+                  + ", column: "
+                  + yamlName(parent.primaryKeyColumns().getFirst())
+                  + " }",
+              "the row it points to"));
+    }
+    return List.of(
+        role,
+        new Setting(
+            "references",
+            "needs your decision: { table: " + yamlName(parentTable) + ", column: <its column> }"));
+  }
+
+  private static List<Setting> suggestFromName(
+      SchemaInspector.TableMetadata table, String col, PolicyInferrer.Heuristic heuristic) {
+    List<Setting> settings = new ArrayList<>();
+    settings.add(
+        Setting.suggested(
+            "role", heuristic.role(), "the name looks like " + heuristic.looksLike()));
+
+    if (heuristic.role() == ColumnRole.SENSITIVE) {
+      settings.add(
+          Setting.suggested("distinguishing", true, "the value alone could point to one person"));
+      settings.add(
+          Setting.suggested(
+              "redactionStrategy",
+              RedactionStrategy.CONSTANT,
+              "choices: " + PolicyGuide.choices(RedactionStrategy.values())));
+      return settings;
     }
 
-    Optional<PolicyInferrer.InferredRole> inferred = inferrer.inferRole(col);
-    if (inferred.isEmpty()) {
-      writer.write(
-          "        role:              # TODO classify - see docs/spec/incognito.md"
-              + " §4.1 for the full ColumnRole vocabulary; run fails closed until filled\n");
-      return;
+    boolean isDate = isDate(table, col);
+    if (heuristic.role() == ColumnRole.QUASI_ID) {
+      settings.add(
+          Setting.suggested(
+              "quasiIdStrategy",
+              QuasiIdStrategy.SYNTHESISE,
+              isDate
+                  ? "the other choices keep the date too close to the real one"
+                  : "the only choice for a column that is not a date"));
+      if (isDate) {
+        return settings; // a date needs no generator
+      }
     }
+    settings.add(
+        heuristic
+            .strategy()
+            .map(s ->
+                Setting.suggested("directIdStrategy", s, "other kinds are listed under DIRECT_ID"))
+            .orElseGet(() ->
+                Setting.suggested(
+                    "directIdStrategy",
+                    DirectIdStrategy.ALTEREGO_GENERIC,
+                    "no generator fits exactly; this one MAY LOOK REAL")));
+    return settings;
+  }
 
-    PolicyInferrer.InferredRole role = inferred.get();
-    writer.write(
-        "        role:              # TODO classify (Suggestion: "
-            + role.role()
-            + " based on "
-            + role.heuristic()
-            + ")\n");
-    if (role.role() == ColumnRole.DIRECT_ID) {
-      Optional<DirectIdStrategy> strategy = inferrer.suggestedDirectIdStrategy(role.heuristic());
-      if (strategy.isPresent()) {
-        writer.write(
-            "        directIdStrategy:  # TODO if DIRECT_ID (Suggestion: "
-                + strategy.get()
-                + ")\n");
-      } else {
-        writer.write(
-            "        directIdStrategy:  # TODO if DIRECT_ID - see DirectIdStrategy's"
-                + " Javadoc for the right typed generator\n");
-      }
-    } else if (role.role() == ColumnRole.SENSITIVE) {
-      writer.write(
-          "        distinguishing:    # TODO if SENSITIVE (true|false - does this alone identify "
-              + "someone?)\n");
-    } else if (role.role() == ColumnRole.QUASI_ID) {
-      // Only heuristics with a known typed generator (POSTCODE_PATTERN today) get a stub - a
-      // QUASI_ID inferred from a temporal heuristic (DOB_PATTERN) needs no hint (SPEC Appendix
-      // B): the default SYNTHESISE shift is already type-matched, unlike a character type's
-      // default shape-preserving fallback, which carries no fictionality guarantee (ADR-0031).
-      Optional<DirectIdStrategy> strategy = inferrer.suggestedDirectIdStrategy(role.heuristic());
-      if (strategy.isPresent()) {
-        writer.write(
-            "        directIdStrategy:  # TODO if QUASI_ID (Suggestion: " + strategy.get() + ")\n");
-      }
-    }
+  private static boolean isDate(SchemaInspector.TableMetadata table, String col) {
+    Integer type = table.columnTypes() == null ? null : table.columnTypes().get(col);
+    return type != null
+        && (type == Types.DATE || type == Types.TIMESTAMP || type == Types.TIMESTAMP_WITH_TIMEZONE);
   }
 }

@@ -326,8 +326,7 @@ transformation yet; assigning one to a column is `IncognitoException.ConfigExcep
 | `NETWORK_INET`     | IP address string or `INET`/`CIDR` type.                           |
 | `JSON_DOCUMENT`    | Embedded JSON or JSONB document column.                            |
 
-Together with the nine roles in the table above, this is the complete `ColumnRole` vocabulary - the
-authoritative reference an author (or `effigies scaffold`'s TODO comments) can point at.
+Together with the nine roles in the table above, this is the complete `ColumnRole` vocabulary.
 
 **Region coherence within a row.** `DirectIdStrategy.ALTEREGO_CITY`/`ALTEREGO_POSTCODE`/
 `ALTEREGO_PHONE` columns on the same table agree on the same fictional UK region within each row - a
@@ -822,11 +821,12 @@ identifier leaking through as `PAYLOAD`.
 
 **Every issue is found before any is thrown.** `SchemaDiscoveryStage` checks every table and every
 role-specific requirement (this section; `distinguishing` for `SENSITIVE`, §4.1; `directIdStrategy`
-for `DIRECT_ID`, §4.1; `references` for a single-column `FOREIGN_KEY`, §4.1; `SYNTHESISE`-by-type
-for `QUASI_ID`, Appendix B; a date or timestamp type for any jitter strategy; no reserved role,
-§4.1) before raising anything, so one run reports every problem across the whole schema at once -
-not one table, or one column, per run. A jitter strategy on any other type is rejected because only
-a temporal value can be shifted: anything else would reach the target unchanged.
+for `DIRECT_ID`, §4.1; `references` for a single-column `FOREIGN_KEY`, §4.1; `derivedFrom` for
+`INHERITED_ATTRIBUTE`, §6.1; `SYNTHESISE`-by-type for `QUASI_ID`, Appendix B; a date or timestamp
+type for any jitter strategy; no reserved role, §4.1) before raising anything, so one run reports
+every problem across the whole schema at once - not one table, or one column, per run. A jitter
+strategy on any other type is rejected because only a temporal value can be shifted: anything else
+would reach the target unchanged.
 
 **Reachable without a full run.**
 `SchemaDiscoveryStage.validate(List<TableMetadata>, AnonymisationPolicy)` is this same check,

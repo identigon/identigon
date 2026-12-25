@@ -39,9 +39,6 @@ CLI output (`effigies/src/main/java/org/identigon/effigies/`):
 - `EffigiesCli.printUsage` - "author and run an incognito anonymisation"; `run` "Execute incognito
   against a finished policy.yaml".
 - `EffigiesCli.run` (`version`) - prints `(engine: incognito on classpath)`.
-- `ScaffoldCommand.writeRoleStub` - points the user at `docs/spec/incognito.md §4.1` and at
-  "DirectIdStrategy's Javadoc": a repository path and Java API docs, handed to someone editing YAML.
-  The self-explaining-scaffold task covers this in detail.
 
 Error messages (`incognito/src/main/java/org/identigon/incognito/core/`):
 

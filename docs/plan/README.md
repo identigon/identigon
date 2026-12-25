@@ -46,18 +46,6 @@ the next `validate`/`run`. The property to prove is that no path lets an unclass
 wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
 `docs/plan/incognito-schema-drift-tests.md`.
 
-## Make the scaffolded draft explain itself
-
-**Type:** feature - **Importance:** high - **Effort:** medium **Project:** effigies
-
-Users find the quickstart steps easy to follow but the `scaffold` output intimidating: it doesn't
-say what a role or a strategy is, which other settings a column needs, what values each one allows,
-which combinations are valid, or what to do next. Its only pointers are a spec section and a Javadoc
-page. Start the file with what to do and a legend of roles, list the allowed values next to each
-setting, give reasons instead of heuristic names, end with a summary and the next command, and have
-`validate` report what is still missing per column. See
-`docs/plan/effigies-self-explaining-scaffold.md`.
-
 ## Present Identigon as one command-line tool
 
 **Type:** docs - **Importance:** high - **Effort:** medium
@@ -79,7 +67,7 @@ someone classifying columns. Write one page for policy authors: what each role m
 ("replaced with a fictional value", "kept as-is"), a short decision path per column ("does this
 identify a person on its own?"), every setting each role needs and allows, and worked examples. It
 needs a stable public URL for the scaffold and `validate` output to link to, so the site is its
-natural home.
+natural home. Add that link to the notes `scaffold` writes once the page exists.
 
 ## Plainer names in the policy vocabulary
 

@@ -25,6 +25,17 @@ restating them here too would be the same fact in two places.
 
 ### Changed
 
+- **effigies:** A scaffolded policy now explains itself. It opens with what to do next, what each
+  role means, the settings each one needs and the values they accept, and gives a reason beside each
+  suggestion. `scaffold` then prints how many columns still need a decision and the `validate`
+  command to run next.
+- **effigies:** `scaffold` now suggests the matching generator for National Insurance and NHS number
+  columns, a strategy for dates of birth and postcodes, and redaction settings for card numbers.
+- **incognito:** Policy validation messages now say what to write in `policy.yaml`, listing the
+  accepted values, instead of citing the specification.
+- **incognito:** An `INHERITED_ATTRIBUTE` column with no `derivedFrom` is now reported by
+  `validate`, not only part-way through a `run`.
+
 - The PostgreSQL image the quickstart and incognito's Testcontainers tests run now lives in one
   place, `quickstart/postgres/Dockerfile`, which dependabot's `docker` ecosystem watches. The
   scripts and tests read its tag from there, and a test fails a bump until the quickstart README's

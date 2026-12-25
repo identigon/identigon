@@ -1,6 +1,7 @@
 package org.identigon.incognito.core;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -207,6 +208,35 @@ class SchemaDiscoveryStageValidateTest {
                 .quasiIdStrategy(QuasiIdStrategy.JITTER_WITHIN_YEAR)
                 .build());
     assertTrue(sensitive.contains("JITTER_WITHIN_YEAR"), sensitive);
+  }
+
+  @Test
+  void anInheritedAttributeWithNoSourceFailsBeforeTheRun() {
+    String message =
+        failureFor(
+            Types.VARCHAR,
+            ColumnPolicy.builder("VAL").role(ColumnRole.INHERITED_ATTRIBUTE).build());
+    assertTrue(message.contains("'VAL'") && message.contains("derivedFrom"), message);
+  }
+
+  @Test
+  void messagesSayWhatToWriteAndNeverSendTheReaderToTheSpecification() {
+    List<ColumnPolicy> incomplete =
+        List.of(
+            ColumnPolicy.builder("VAL").build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.DIRECT_ID).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.QUASI_ID).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.SENSITIVE).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.SENSITIVE).distinguishing(true).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.FOREIGN_KEY).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.INHERITED_ATTRIBUTE).build(),
+            ColumnPolicy.builder("VAL").role(ColumnRole.JSON_DOCUMENT).build());
+    for (ColumnPolicy column : incomplete) {
+      String message = failureFor(Types.VARCHAR, column);
+      for (String internal : List.of("SPEC", "\u00a7", "ADR-", "effigies", "ColumnRole")) {
+        assertFalse(message.contains(internal), message);
+      }
+    }
   }
 
   /** The message validation fails with for a one-column table holding {@code column}. */

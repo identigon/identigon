@@ -3,10 +3,12 @@ package org.identigon.incognito.core;
 import java.util.List;
 import java.util.Optional;
 import org.identigon.incognito.api.ColumnRole;
+import org.identigon.incognito.api.DirectIdStrategy;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
 import org.identigon.incognito.api.QuasiIdStrategy;
+import org.identigon.incognito.api.RedactionStrategy;
 import org.identigon.incognito.engine.SchemaInspector;
 import org.identigon.incognito.engine.TableDependencyGraph;
 import org.identigon.incognito.policy.AnonymisationPolicy;
@@ -189,8 +191,9 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + column
                     + "' in table '"
                     + table.tableName()
-                    + "' does not declare the 'distinguishing' flag. It must explicitly be "
-                    + "distinguishing: true or false (SPEC §4.1).");
+                    + "' needs 'distinguishing'. Write distinguishing: true if the value alone"
+                    + " could point to one person, or distinguishing: false to keep the real"
+                    + " value.");
           } else if (colPol.distinguishing()
               && colPol.quasiIdStrategy() == null
               && colPol.redactionStrategy() == null) {
@@ -199,8 +202,11 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + column
                     + "' in table '"
                     + table.tableName()
-                    + "' is distinguishing: true, but declares no RedactionStrategy or "
-                    + "QuasiIdStrategy (SPEC §4.1).");
+                    + "' has distinguishing: true, so it also needs a redactionStrategy ("
+                    + choices(RedactionStrategy.values())
+                    + ") or a quasiIdStrategy ("
+                    + choices(QuasiIdStrategy.values())
+                    + ").");
           } else if (colPol.distinguishing() && colPol.redactionStrategy() == null) {
             validateJitterType(table, column, colPol, failures);
           }
@@ -217,14 +223,24 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + column
                     + "' in table '"
                     + table.tableName()
-                    + "' does not declare a directIdStrategy. It must be explicit - "
-                    + "ALTEREGO_GENERIC is a valid choice, but not a silent one (SPEC §4.1).");
+                    + "' needs a directIdStrategy, the kind of value to replace it with: "
+                    + choices(DirectIdStrategy.values())
+                    + ".");
           }
         } else if (colPol.role() == ColumnRole.QUASI_ID) {
           validateSynthesiseType(table, column, colPol, failures);
           validateJitterType(table, column, colPol, failures);
         } else if (colPol.role() == ColumnRole.FOREIGN_KEY) {
           validateForeignKeyReferences(table, column, colPol, metadataByName, failures);
+        } else if (colPol.role() == ColumnRole.INHERITED_ATTRIBUTE
+            && (colPol.derivedFromTable() == null || colPol.derivedFromColumn() == null)) {
+          failures.add(
+              "INHERITED_ATTRIBUTE column '"
+                  + column
+                  + "' in table '"
+                  + table.tableName()
+                  + "' needs derivedFrom, the column it is a copy of, e.g."
+                  + " derivedFrom: { table: ..., column: ... }.");
         }
       }
     }
@@ -236,10 +252,10 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + table.tableName()
               + "' has "
               + unclassifiedMessages.size()
-              + " unclassified column(s) with no declared ColumnRole in the policy: "
+              + " column(s) with no role: "
               + String.join(", ", unclassifiedMessages)
-              + ". Classify each explicitly - see effigies' scaffold/validate commands for"
-              + " suggested roles.");
+              + ". Give each one a role: DIRECT_ID, QUASI_ID or SENSITIVE for personal data,"
+              + " PAYLOAD to keep the real values, or a key role.");
     }
   }
 
@@ -286,9 +302,9 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                 + " })";
       } else {
         suggestion =
-            " (Suggestion: target table is "
+            " (Suggestion: the table is "
                 + parentTable
-                + "; its column isn't determined here - composite or unknown PK)";
+                + "; check which of its columns this one points to)";
       }
     }
     failures.add(
@@ -296,10 +312,10 @@ public final class SchemaDiscoveryStage implements PipelineStage {
             + column
             + "' in table '"
             + table.tableName()
-            + "' does not declare a references block. It must name the parent table and column"
-            + " explicitly, e.g. references: { table: ..., column: ... }"
+            + "' does not declare a references block, the table and column it points to, e.g."
+            + " references: { table: ..., column: ... }"
             + suggestion
-            + " (SPEC §4.1).");
+            + ".");
   }
 
   /**
@@ -334,13 +350,10 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + column
               + "' in table '"
               + table.tableName()
-              + "' uses SYNTHESISE on a character type ("
-              + jdbcTypeName(sqlType)
-              + ") with no"
-              + " directIdStrategy hint. Shape-preserving fabrication carries no fictionality"
-              + " guarantee (SPEC Appendix B, ADR-0031) - declare a directIdStrategy hint (e.g."
-              + " ALTEREGO_POSTCODE), or ALTEREGO_GENERIC if that lack of guarantee is a"
-              + " deliberate choice.");
+              + "' uses SYNTHESISE on text, so it also needs a directIdStrategy, the kind of"
+              + " value to replace it with: "
+              + choices(DirectIdStrategy.values())
+              + ". ALTEREGO_GENERIC keeps the shape of the original, so its values may look real.");
     } else {
       failures.add(
           "QUASI_ID column '"
@@ -349,10 +362,11 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + table.tableName()
               + "' uses SYNTHESISE but its type ("
               + jdbcTypeName(sqlType)
-              + ") has no built-in"
-              + " generator. Declare a directIdStrategy hint (e.g. ALTEREGO_POSTCODE) or a custom"
-              + " strategy - SYNTHESISE never shape-fabricates an unmapped type (SPEC Appendix"
-              + " B).");
+              + ") is neither text nor a date, so it also needs a directIdStrategy, the kind of"
+              + " value to replace it with: "
+              + choices(DirectIdStrategy.values())
+              + ". To empty the column instead, use role SENSITIVE with distinguishing: true and"
+              + " redactionStrategy: CLEAR.");
     }
   }
 
@@ -422,6 +436,13 @@ public final class SchemaDiscoveryStage implements PipelineStage {
           true;
       default -> false;
     };
+  }
+
+  /** The values a setting accepts, for a message that says what to write. */
+  private static <E extends Enum<E>> String choices(E[] values) {
+    return java.util.Arrays.stream(values)
+        .map(E::name)
+        .collect(java.util.stream.Collectors.joining(", "));
   }
 
   /** The JDBC type name for a {@link java.sql.Types} code, for a readable fail-closed message. */

@@ -52,9 +52,9 @@ decide:
   chose role-specific keys on purpose; list it as an option and say why it was rejected, or
   supersede that choice explicitly.
 - **Role names** (`DIRECT_ID`, `QUASI_ID`, `SENSITIVE`/`distinguishing`, `PAYLOAD`) are jargon too,
-  but they are the privacy model's own terms (§2, ADR-0014, ADR-0016). Explaining them is the
-  self-explaining-scaffold and classification-guide tasks' job; renaming them is out of scope here
-  unless the ADR decides otherwise.
+  but they are the privacy model's own terms (§2, ADR-0014, ADR-0016). The scaffold's notes and the
+  classification-guide task explain them; renaming them is out of scope here unless the ADR decides
+  otherwise.
 
 ## 4. Constraints to check before implementing
 

@@ -1,109 +1,117 @@
 package org.identigon.effigies;
 
-import java.util.Map;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
 
-/**
- * Auto-infers baseline column roles based on column name heuristics and regex patterns. Migrated
- * from incognito to Effigies to preserve fail-closed engine execution.
- */
+/** Suggests a column's role from its name. Only ever a suggestion: nothing here assigns a role. */
 class PolicyInferrer {
 
-  // Anchored to the end of the column name (not ".*x.*") where the unanchored form would flag an
-  // obviously-not-a-value column as if it held the identifier itself -- e.g. "email_verified" (a
-  // boolean) or "phone_confirmed" would otherwise match as DIRECT_ID alongside "email"/"phone".
-  private static final Pattern EMAIL_PATTERN = Pattern.compile("(?i).*e[-_]?mail(_?address)?$");
-  private static final Pattern PHONE_PATTERN =
-      Pattern.compile("(?i).*(phone|mobile|fax)(_?number)?$");
-  private static final Pattern FIRST_NAME_PATTERN = Pattern.compile("(?i).*first_?name.*");
-  private static final Pattern LAST_NAME_PATTERN = Pattern.compile("(?i).*(last_?name|surname).*");
-  private static final Pattern NAME_PATTERN = Pattern.compile("(?i).*full_?name.*");
-  private static final Pattern DOB_PATTERN =
-      Pattern.compile("(?i).*(dob|birth_?date|date_of_birth).*");
-  private static final Pattern NATIONAL_ID_PATTERN =
-      Pattern.compile("(?i).*(ssn|social_?security|tax_?id|nhs_?num|nino|national_?insurance).*");
-  private static final Pattern PASSPORT_PATTERN =
-      Pattern.compile("(?i).*passport(_?number|_?no)?$");
-  private static final Pattern DRIVING_LICENCE_PATTERN =
-      Pattern.compile("(?i).*driv(ing|er)_?licen[cs]e(_?number|_?no)?$");
-  private static final Pattern CREDIT_CARD_PATTERN =
-      Pattern.compile("(?i).*(credit_?card|card_?number|cc_?number)$");
-  // Postcode is QUASI_ID, not DIRECT_ID, per ColumnRole's own javadoc example -- it's not
-  // individually identifying the way an email or NHS number is.
-  private static final Pattern POSTCODE_PATTERN =
-      Pattern.compile("(?i).*(post_?code|postal_?code|zip_?code|zip)$");
+  /**
+   * What a column name can look like, tried in declaration order. Patterns are anchored to the end
+   * of the name where the unanchored form would match a column that only describes the value, such
+   * as the booleans {@code email_verified} and {@code phone_confirmed}.
+   */
+  enum Heuristic {
+    EMAIL(
+        ".*e[-_]?mail(_?address)?$",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_EMAIL,
+        "an email address"),
+    PHONE(
+        ".*(phone|mobile|fax)(_?number)?$",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_PHONE,
+        "a phone number"),
+    FIRST_NAME(
+        ".*first_?name.*",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_FIRST_NAME,
+        "a person's first name"),
+    LAST_NAME(
+        ".*(last_?name|surname).*",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_LAST_NAME,
+        "a person's last name"),
+    FULL_NAME(
+        ".*full_?name.*",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_NAME,
+        "a person's full name"),
+    NHS_NUMBER(
+        ".*nhs_?num.*",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_NHS_NUMBER,
+        "an NHS number"),
+    NATIONAL_INSURANCE_NUMBER(
+        ".*(nino|national_?insurance).*",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_NINO,
+        "a UK National Insurance number"),
+    /** No strategy: there is no generator for a social security or tax number. */
+    OTHER_NATIONAL_ID(
+        ".*(ssn|social_?security|tax_?id).*",
+        ColumnRole.DIRECT_ID,
+        null,
+        "a social security or tax number"),
+    PASSPORT(
+        ".*passport(_?number|_?no)?$",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER,
+        "a passport number"),
+    DRIVING_LICENCE(
+        ".*driv(ing|er)_?licen[cs]e(_?number|_?no)?$",
+        ColumnRole.DIRECT_ID,
+        DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER,
+        "a driving licence number"),
+    /** SENSITIVE, because a card number is conventionally redacted rather than fabricated. */
+    CARD_NUMBER(
+        ".*(credit_?card|card_?number|cc_?number)$",
+        ColumnRole.SENSITIVE,
+        null,
+        "a payment card number"),
+    /** QUASI_ID: a postcode covers several addresses, so it does not identify a person alone. */
+    POSTCODE(
+        ".*(post_?code|postal_?code|zip_?code|zip)$",
+        ColumnRole.QUASI_ID,
+        DirectIdStrategy.ALTEREGO_POSTCODE,
+        "a postcode"),
+    DATE_OF_BIRTH(
+        ".*(dob|birth_?date|date_of_birth).*", ColumnRole.QUASI_ID, null, "a date of birth");
 
-  record InferredRole(ColumnRole role, String heuristic) {}
+    private final Pattern pattern;
+    private final ColumnRole role;
+    private final DirectIdStrategy strategy;
+    private final String looksLike;
 
-  // Heuristic name -> the single DirectIdStrategy it maps to unambiguously, for scaffold's
-  // directIdStrategy stub. NATIONAL_ID_PATTERN is deliberately absent: it matches ssn/tax_id (no
-  // typed generator exists for either) alongside nino/nhs_number (two *different* generators), so
-  // no single strategy is a safe suggestion -- the stub still appears, just with no guessed value.
-  // POSTCODE_PATTERN infers QUASI_ID, not DIRECT_ID, but is included here too: incognito routes a
-  // QUASI_ID SYNTHESISE column through a directIdStrategy hint exactly like a DIRECT_ID column does
-  // (SPEC Appendix B), and a hint-less character-type QUASI_ID now fails closed (ADR-0031) - so the
-  // suggestion belongs here just as much.
-  private static final Map<String, DirectIdStrategy> STRATEGY_BY_HEURISTIC =
-      Map.of(
-          "EMAIL_PATTERN", DirectIdStrategy.ALTEREGO_EMAIL,
-          "PHONE_PATTERN", DirectIdStrategy.ALTEREGO_PHONE,
-          "FIRST_NAME_PATTERN", DirectIdStrategy.ALTEREGO_FIRST_NAME,
-          "LAST_NAME_PATTERN", DirectIdStrategy.ALTEREGO_LAST_NAME,
-          "NAME_PATTERN", DirectIdStrategy.ALTEREGO_NAME,
-          "PASSPORT_PATTERN", DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER,
-          "DRIVING_LICENCE_PATTERN", DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER,
-          "POSTCODE_PATTERN", DirectIdStrategy.ALTEREGO_POSTCODE);
+    Heuristic(String regex, ColumnRole role, DirectIdStrategy strategy, String looksLike) {
+      this.pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+      this.role = role;
+      this.strategy = strategy;
+      this.looksLike = looksLike;
+    }
 
-  Optional<InferredRole> inferRole(String columnName) {
-    if (EMAIL_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "EMAIL_PATTERN"));
+    /** The suggested role. */
+    ColumnRole role() {
+      return role;
     }
-    if (PHONE_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "PHONE_PATTERN"));
+
+    /** The generator that fits, or empty if none does and the author has to choose. */
+    Optional<DirectIdStrategy> strategy() {
+      return Optional.ofNullable(strategy);
     }
-    if (FIRST_NAME_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "FIRST_NAME_PATTERN"));
+
+    /** What the column seems to hold, completing "the name looks like ...". */
+    String looksLike() {
+      return looksLike;
     }
-    if (LAST_NAME_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "LAST_NAME_PATTERN"));
-    }
-    if (NAME_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "NAME_PATTERN"));
-    }
-    if (NATIONAL_ID_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "NATIONAL_ID_PATTERN"));
-    }
-    if (PASSPORT_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "PASSPORT_PATTERN"));
-    }
-    if (DRIVING_LICENCE_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.DIRECT_ID, "DRIVING_LICENCE_PATTERN"));
-    }
-    // SENSITIVE, not DIRECT_ID: a card number is typically redacted (RedactionStrategy.CONSTANT)
-    // rather than fabricated, the same treatment a bank account gets - there is no typed
-    // "fictional card number" generator for incognito to route to (SPEC: creditCardNumber()'s
-    // practical gap closed via redactionConstant instead of a DirectIdStrategy).
-    if (CREDIT_CARD_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.SENSITIVE, "CREDIT_CARD_PATTERN"));
-    }
-    if (POSTCODE_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.QUASI_ID, "POSTCODE_PATTERN"));
-    }
-    if (DOB_PATTERN.matcher(columnName).matches()) {
-      return Optional.of(new InferredRole(ColumnRole.QUASI_ID, "DOB_PATTERN"));
-    }
-    return Optional.empty();
   }
 
-  /**
-   * The single {@link DirectIdStrategy} a matched heuristic maps to unambiguously, for the
-   * scaffold's {@code directIdStrategy} stub - empty if the heuristic doesn't determine one typed
-   * generator (e.g. {@code NATIONAL_ID_PATTERN}, which spans several).
-   */
-  Optional<DirectIdStrategy> suggestedDirectIdStrategy(String heuristic) {
-    return Optional.ofNullable(STRATEGY_BY_HEURISTIC.get(heuristic));
+  Optional<Heuristic> infer(String columnName) {
+    return Arrays.stream(Heuristic.values())
+        .filter(h -> h.pattern.matcher(columnName).matches())
+        .findFirst();
   }
 }
