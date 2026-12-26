@@ -95,8 +95,11 @@ public final class IncognitoCleanUpHandler {
       Connection targetConn = target.connection();
       DialectHandler dialect = target.dialect();
 
-      // Clean up in reverse topological order (children before parents).
+      // Clean up in reverse topological order (children before parents). The plan holds every
+      // table in the schema; one that is not in the policy was never loaded, and
+      // NonEmptyTargetGuardStage does not check it, so any rows it has are not ours to delete.
       List<String> tables = new ArrayList<>(plan.sequentialTableOrder());
+      tables.removeIf(tableName -> context.policy().table(tableName).isEmpty());
       Collections.reverse(tables);
 
       for (String tableName : tables) {

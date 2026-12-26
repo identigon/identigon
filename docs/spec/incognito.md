@@ -926,12 +926,13 @@ otherwise delete that pre-existing data along with anything this run itself inse
 has weighed that risk.
 
 On failure once loading has genuinely begun, `IncognitoCleanUpHandler` re-enables triggers + FK
-enforcement, resynchronises sequences, truncates partially loaded target tables, and zeroes
-Incognito's salt copy + releases the `AlterEgo` instance (§5.1). It is a complete no-op for a
-failure any earlier than that (schema discovery, the non-empty-target guard itself) - nothing was
-written or dropped yet, so there is nothing to compensate, and running its unconditional
-`DELETE FROM` regardless would destroy exactly the pre-existing data the guard above exists to
-protect.
+enforcement, resynchronises sequences, empties the target tables the policy covers, and zeroes
+Incognito's salt copy + releases the `AlterEgo` instance (§5.1). It never touches the rows of a
+table the policy leaves out: that table was not loaded, and the guard above did not check it. It is
+a complete no-op for a failure any earlier than that (schema discovery, the non-empty-target guard
+itself) - nothing was written or dropped yet, so there is nothing to compensate, and running its
+unconditional `DELETE FROM` regardless would destroy exactly the pre-existing data the guard above
+exists to protect.
 
 ---
 

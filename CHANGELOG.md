@@ -23,6 +23,13 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Fixed
+
+- **incognito:** A run that fails while loading no longer deletes the rows of target tables that are
+  not in the policy. It emptied every table in the schema, although the check for existing rows
+  covers only the tables in the policy. Earlier versions are affected: keep nothing you need in the
+  target schema when using them.
+
 ## [3.3.0] - 2026-12-26
 
 ### Added
