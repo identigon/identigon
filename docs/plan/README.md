@@ -25,17 +25,30 @@ the next `validate`/`run`. The property to prove is that no path lets an unclass
 wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
 `docs/plan/incognito-schema-drift-tests.md`.
 
-## Write a column-classification guide for policy authors
+## Link the column-classification guide from the draft policy
 
-**Type:** docs - **Importance:** high - **Effort:** medium **Project:** identigon.github.io
+**Type:** docs - **Importance:** medium - **Effort:** low **Project:** effigies
 
-The only complete description of roles, strategies and their valid combinations is
-`docs/spec/incognito.md` §4.1, §6 and Appendix B - a contract for implementers, not a guide for
-someone classifying columns. Write one page for policy authors: what each role means for the data
-("replaced with a fictional value", "kept as-is"), a short decision path per column ("does this
-identify a person on its own?"), every setting each role needs and allows, and worked examples. It
-needs a stable public URL for the scaffold and `validate` output to link to, so the site is its
-natural home. Add that link to the notes `scaffold` writes once the page exists.
+The site's `/classify-columns` page helps an author choose a role for each column. Someone reading a
+draft policy has no pointer to it. Add the link to the notes `scaffold` writes at the top of the
+draft.
+
+## Refuse policy settings that are ignored or cannot work
+
+**Type:** bug - **Importance:** high - **Effort:** medium **Project:** incognito
+
+`validate` accepts these policies, and each goes wrong later:
+
+- `coherenceGroup` with a strategy other than `JITTER_DAYS` is ignored without a message, so dates
+  the author linked can end up in the wrong order. The policy example in spec §6 makes this mistake,
+  with `JITTER_WITHIN_MONTH`.
+- `SENSITIVE` text with `quasiIdStrategy: SYNTHESISE` and no `directIdStrategy` falls back to
+  `SHAPE_PRESERVING` without a message. The same setting on a `QUASI_ID` column is refused
+  (ADR-0031).
+- `redactionStrategy: CLEAR` on a `NOT NULL` column fails in the middle of the load.
+
+Report each one in `SchemaDiscoveryStage.validate`, and correct the spec example. When this ships,
+update the warnings on the site's `/classify-columns` page.
 
 ## Give the generator for a `QUASI_ID` column its own setting
 
