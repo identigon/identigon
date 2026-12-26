@@ -107,6 +107,10 @@ public class SchemaInspector {
 
           try (java.sql.ResultSet colsRs = meta.getColumns(catalog, schema, tableName, "%")) {
             while (colsRs.next()) {
+              // getColumns takes a pattern, in which the "_" of "user_role" matches any character.
+              if (!tableName.equals(colsRs.getString("TABLE_NAME"))) {
+                continue;
+              }
               String colName = colsRs.getString("COLUMN_NAME");
               columns.add(colName);
               columnTypes.put(colName, colsRs.getInt("DATA_TYPE"));

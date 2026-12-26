@@ -67,6 +67,10 @@ deliberately does not cover.
   forked), coherent group jitter, `SERIAL` vs `IDENTITY` PKs, VIEW/materialised-view exclusion,
   per-period volume preservation, and the opaque-type passthrough audit. Several real defects (a
   fail-open cyclic deferral; a NUL-corrupted inherited-attribute path) were caught this way.
+- **Awkward identifiers:** the whole pipeline - load, second-pass cyclic update, verification,
+  clean-up and the non-empty-target guard - runs over mixed-case, reserved-word, spaced and quoted
+  names, and columns that differ only in case. On PostgreSQL it runs as a superuser and as a plain
+  table owner; a no-Docker H2 variant covers a database that folds unquoted names the other way.
 - **Benchmark suites:** real schemas from `src/test/resources/benchmarks/` - PetClinic, Pagila,
   Northwind, Employees, and Chinook - each exercising a distinct shape (composite PKs, self-ref
   cycles, opaque types, temporal HR data) not covered by the standalone Testcontainers tests alone.

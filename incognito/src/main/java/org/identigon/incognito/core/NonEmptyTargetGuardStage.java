@@ -11,6 +11,7 @@ import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
 import org.identigon.incognito.engine.SchemaInspector;
+import org.identigon.incognito.engine.SqlIdentifiers;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.TablePolicy;
 
@@ -60,7 +61,9 @@ public final class NonEmptyTargetGuardStage implements PipelineStage {
         } // not loaded by this run
 
         try (Statement stmt = targetConn.createStatement();
-            ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM " + table.tableName())) {
+            ResultSet rs =
+                stmt.executeQuery(
+                    "SELECT COUNT(*) FROM " + SqlIdentifiers.quote(table.tableName()))) {
           if (rs.next() && rs.getLong(1) > 0) {
             nonEmpty.add("'" + table.tableName() + "' has " + rs.getLong(1) + " row(s)");
           }

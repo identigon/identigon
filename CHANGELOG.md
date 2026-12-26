@@ -72,6 +72,18 @@ restating them here too would be the same fact in two places.
 
 ### Fixed
 
+- **incognito:** A table or column whose name is mixed-case (`"Customer"`), a reserved word
+  (`order`) or contains a space or punctuation can now be cloned. Previously the run failed before
+  loading any rows, because most of its SQL used the name unquoted.
+- **incognito:** Two columns whose names differ only in case (`"Id"` and `id`) are now read
+  separately. Previously a key could take the other column's value.
+- **incognito:** A table with an underscore in its name, such as `user_role`, no longer picks up the
+  columns of a table whose name differs only at that character, such as `userXrole`. This also
+  affected `discover` and `scaffold`.
+- **incognito:** The volume check no longer miscounts a date column named `period`, and the
+  structural-uniqueness analysis no longer fails on a foreign key column named `c`.
+- **incognito:** The misdeclaration check no longer uses the statistics of a table with the same
+  name in another PostgreSQL schema, which could hide a warning.
 - **incognito:** A policy that assigned a reserved role (`BIOMETRIC_MEDIA`, `SPATIAL_GEOMETRY`,
   `ARRAY_ELEMENT`, `NETWORK_INET`, `JSON_DOCUMENT`) was accepted, and the column's real values were
   copied to the target. It now fails before any row is read, as the specification always required.

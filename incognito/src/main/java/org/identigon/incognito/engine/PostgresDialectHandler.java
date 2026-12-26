@@ -54,7 +54,7 @@ public final class PostgresDialectHandler implements DialectHandler {
           e.getSQLState(),
           tableName);
       try (Statement stmt = targetConn.createStatement()) {
-        stmt.execute("ALTER TABLE " + quoteIdent(tableName) + " DISABLE TRIGGER USER");
+        stmt.execute("ALTER TABLE " + SqlIdentifiers.quote(tableName) + " DISABLE TRIGGER USER");
       } catch (SQLException fallbackFailure) {
         // Keep the original cause visible rather than letting the fallback's own failure
         // silently replace it - whoever debugs this needs both.
@@ -66,11 +66,10 @@ public final class PostgresDialectHandler implements DialectHandler {
 
   @Override
   public String buildInsertSql(String tableName, List<String> columns, boolean hasIdentityPk) {
-    String cols =
-        columns.stream().map(PostgresDialectHandler::quoteIdent).collect(Collectors.joining(", "));
+    String cols = columns.stream().map(SqlIdentifiers::quote).collect(Collectors.joining(", "));
     String placeholders = columns.stream().map(c -> "?").collect(Collectors.joining(", "));
     return "INSERT INTO "
-        + quoteIdent(tableName)
+        + SqlIdentifiers.quote(tableName)
         + " ("
         + cols
         + ") "
@@ -96,7 +95,7 @@ public final class PostgresDialectHandler implements DialectHandler {
   public void postLoadTable(Connection targetConn, String tableName) throws SQLException {
     // Safe to call even if we didn't disable triggers this way, to ensure they are enabled
     try (Statement stmt = targetConn.createStatement()) {
-      stmt.execute("ALTER TABLE " + quoteIdent(tableName) + " ENABLE TRIGGER USER");
+      stmt.execute("ALTER TABLE " + SqlIdentifiers.quote(tableName) + " ENABLE TRIGGER USER");
     } catch (SQLException e) {
       // Often benign: on the superuser session_replication_role path triggers were never disabled
       // via ALTER TABLE, so re-enabling can fail harmlessly. Surface at DEBUG for diagnosis only.
@@ -127,13 +126,13 @@ public final class PostgresDialectHandler implements DialectHandler {
       // observed): the table argument's *content* is parsed the same way an
       // identifier would be -- an unquoted name inside the string gets folded to lowercase, so
       // a case-sensitive/reserved-word table name needs the double-quotes embedded in the
-      // literal's content (quoteLiteral(quoteIdent(...))). The column argument, by contrast, is
+      // literal's content (quoteLiteral(quote(...))). The column argument, by contrast, is
       // compared directly against the catalog's stored name -- quoting it makes Postgres look
       // for a column literally named `"Id"`, quote characters included, which doesn't exist.
       try (ResultSet rs =
           stmt.executeQuery(
               "SELECT pg_get_serial_sequence("
-                  + quoteLiteral(quoteIdent(tableName))
+                  + quoteLiteral(SqlIdentifiers.quote(tableName))
                   + ", "
                   + quoteLiteral(pkCol)
                   + ")")) {
@@ -142,15 +141,15 @@ public final class PostgresDialectHandler implements DialectHandler {
           if (seqName != null) {
             // setval's first argument is also a text literal (cast to regclass); the
             // nested SELECT's MAX(...)/FROM ... are raw identifier usage and need
-            // quoteIdent instead.
+            // SqlIdentifiers.quote instead.
             stmt.execute(
                 "SELECT setval("
                     + quoteLiteral(seqName)
                     + ", "
                     + "(SELECT COALESCE(MAX("
-                    + quoteIdent(pkCol)
+                    + SqlIdentifiers.quote(pkCol)
                     + "), 1) FROM "
-                    + quoteIdent(tableName)
+                    + SqlIdentifiers.quote(tableName)
                     + "))");
           }
         }
@@ -193,9 +192,9 @@ public final class PostgresDialectHandler implements DialectHandler {
           for (DroppedForeignKey fk : captured) {
             stmt.execute(
                 "ALTER TABLE "
-                    + quoteIdent(fk.tableName())
+                    + SqlIdentifiers.quote(fk.tableName())
                     + " DROP CONSTRAINT "
-                    + quoteIdent(fk.constraintName()));
+                    + SqlIdentifiers.quote(fk.constraintName()));
           }
         });
     return captured;
@@ -210,9 +209,9 @@ public final class PostgresDialectHandler implements DialectHandler {
           for (DroppedForeignKey fk : dropped) {
             stmt.execute(
                 "ALTER TABLE "
-                    + quoteIdent(fk.tableName())
+                    + SqlIdentifiers.quote(fk.tableName())
                     + " ADD CONSTRAINT "
-                    + quoteIdent(fk.constraintName())
+                    + SqlIdentifiers.quote(fk.constraintName())
                     + " "
                     + fk.definition());
           }
@@ -239,11 +238,6 @@ public final class PostgresDialectHandler implements DialectHandler {
   @FunctionalInterface
   private interface SqlWork {
     void run(Statement stmt) throws SQLException;
-  }
-
-  /** Double-quotes an SQL identifier so an arbitrary catalog name is reused verbatim. */
-  private static String quoteIdent(String ident) {
-    return '"' + ident.replace("\"", "\"\"") + '"';
   }
 
   /** Single-quotes an SQL string literal (e.g. a text argument to a system function). */

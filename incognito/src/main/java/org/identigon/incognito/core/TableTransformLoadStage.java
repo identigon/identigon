@@ -250,7 +250,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         !tableMeta.primaryKeyColumns().isEmpty()
             && tableMeta.identityColumns().contains(tableMeta.primaryKeyColumns().getFirst());
 
-    String selectSql = "SELECT " + String.join(", ", columnsToProcess) + " FROM " + tableName;
+    String selectSql = SourceRow.selectSql(tableName, columnsToProcess);
 
     // Primary-key columns (single or composite). A composite PK is translated as one
     // CompositeKey -> CompositeKey mapping per row, never as per-column entries (SPEC §5.2).
@@ -278,6 +278,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                     dialect, targetConn, tableName, columnsToProcess, hasIdentityPk, pkColumn)) {
 
           ResultSetMetaData rsMeta = rs.getMetaData();
+          SourceRow row = new SourceRow(rs, columnsToProcess);
           Object[] rowBuf = new Object[columnsToProcess.size()];
 
           while (rs.next()) {
@@ -288,15 +289,15 @@ public final class TableTransformLoadStage implements PipelineStage {
             // The row's own source PK - a single value, or a CompositeKey for a
             // composite PK. Everything keys on this: PK translation, published
             // attributes, FK linkage, cyclic deferred UPDATE.
-            Object sourcePk = buildSourceKey(rs, pkCols, columnsToProcess);
+            Object sourcePk = buildSourceKey(row, pkCols);
             Object[] newPkVals = compositePk ? new Object[pkCols.size()] : null;
 
             // Publish this row's FK linkage (source parent ids) so a descendant's
             // INHERITED_ATTRIBUTE can walk the FK chain up to its declared root ancestor.
             if (anyInheritance && sourcePk != null) {
               for (Map.Entry<String, String> fk : tableMeta.foreignKeys().entrySet()) {
-                if (columnsToProcess.contains(fk.getKey())) {
-                  Object fkValue = rs.getObject(fk.getKey());
+                if (row.contains(fk.getKey())) {
+                  Object fkValue = row.value(fk.getKey());
                   if (fkValue != null) {
                     context
                         .cascadeStore()
@@ -327,7 +328,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                   transformedValue =
                       transformer.transform(
                           originalValue,
-                          rs,
+                          row,
                           sourcePk,
                           sqlType,
                           surrogateCounter,
@@ -465,7 +466,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                   + tableMeta.tableName()
                   + "' needs derivedFrom, the table and column it is a copy of.");
         }
-        yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) ->
+        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) ->
             resolveInheritedValue(
                 ctx, metadataByName, meta.tableName(), pk, derivedTable, derivedColumn, columnName);
       }
@@ -482,9 +483,9 @@ public final class TableTransformLoadStage implements PipelineStage {
 
     return switch (strategy) {
       case SEQUENTIAL_LONG ->
-          (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> counter.getAndIncrement();
+          (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> counter.getAndIncrement();
       case UUID_V4 ->
-          (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> java.util.UUID.randomUUID();
+          (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> java.util.UUID.randomUUID();
       case PASSTHROUGH_SURROGATE -> ColumnTransformer.PASSTHROUGH;
     };
   }
@@ -521,7 +522,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                 + tableMeta.tableName()
                 + "' has no references declared. Add the table and column it points to.");
       }
-      return (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+      return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
         if (value == null) {
           return null;
         }
@@ -591,14 +592,14 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
     int thisIdx = orderedChildCols.indexOf(columnName);
 
-    return (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+    return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
       if (value == null) {
         return null;
       }
       Object[] lookupVals = new Object[orderedChildCols.size()];
       for (int i = 0; i < orderedChildCols.size(); i++) {
         String c = orderedChildCols.get(i);
-        lookupVals[i] = rs.getObject(c);
+        lookupVals[i] = row.value(c);
         // A sibling FK column is null on THIS row even though the whole composite FK is
         // schema-complete (checked above) - a partial-null composite FK value (valid under
         // SQL's default MATCH SIMPLE semantics). Leave this column's own value as-is; it is
@@ -670,7 +671,7 @@ public final class TableTransformLoadStage implements PipelineStage {
     Transformation<String> finalTransformation =
         isUnique ? transformation.unique() : transformation;
 
-    return (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+    return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
       if (value == null) {
         return null;
       }
@@ -716,9 +717,9 @@ public final class TableTransformLoadStage implements PipelineStage {
               + "(VARCHAR/CHAR/...) - its SQL type does not support a custom text placeholder.");
     }
     return switch (strategy) {
-      case CLEAR -> (val, rs, pk, type, counter, ctx, meta, recordScope) -> null;
+      case CLEAR -> (val, row, pk, type, counter, ctx, meta, recordScope) -> null;
       case CONSTANT ->
-          (val, rs, pk, type, counter, ctx, meta, recordScope) -> {
+          (val, row, pk, type, counter, ctx, meta, recordScope) -> {
             if (val == null) {
               return null;
             }
@@ -728,7 +729,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             return redactedConstant(alterEgo, type);
           };
       case MASK ->
-          (val, rs, pk, type, counter, ctx, meta, recordScope) -> {
+          (val, row, pk, type, counter, ctx, meta, recordScope) -> {
             if (val == null) {
               return null;
             }
@@ -832,7 +833,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         Transformation<LocalDate> dateTransform = alterEgo.shiftDate(AlterEgo.DateField.MONTH);
         Transformation<java.time.LocalDateTime> dateTimeTransform =
             alterEgo.shiftDateTime(AlterEgo.DateField.MONTH, 0);
-        yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
           if (value == null) {
             return null;
           }
@@ -844,7 +845,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         Transformation<LocalDate> dateTransform = alterEgo.shiftDate(AlterEgo.DateField.YEAR);
         Transformation<java.time.LocalDateTime> dateTimeTransform =
             alterEgo.shiftDateTime(AlterEgo.DateField.YEAR, 0);
-        yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
           if (value == null) {
             return null;
           }
@@ -860,7 +861,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           Transformation<LocalDate> dateTransform = alterEgo.shiftDate(days);
           Transformation<java.time.LocalDateTime> dateTimeTransform =
               alterEgo.shiftDateTime(days, 0);
-          yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+          yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
             if (value == null) {
               return null;
             }
@@ -876,7 +877,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                     return Long.toString(d);
                   });
 
-          yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+          yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
             if (value == null) {
               return null;
             }
@@ -886,7 +887,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             // contaminate, so multiple FKs are handled correctly (SPEC §4.2, guide §3).
             Long delta = null;
             for (Map.Entry<String, String> fk : meta.foreignKeys().entrySet()) {
-              Object fkValue = rs.getObject(fk.getKey());
+              Object fkValue = row.value(fk.getKey());
               if (fkValue != null) {
                 Optional<Long> parentDelta =
                     ctx.cascadeStore().getJitterDelta(group, fk.getValue(), fkValue);
@@ -950,7 +951,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             alterEgo.shiftDateTime(SYNTHESISE_DATE_WINDOW_DAYS, 0);
         Transformation<String> strTransform =
             alterEgo.bind(domain, (input, ctx) -> fabricateShapePreserving(input, ctx.random()));
-        yield (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
           if (value == null) {
             return null;
           }
@@ -1098,21 +1099,20 @@ public final class TableTransformLoadStage implements PipelineStage {
    * org.identigon.incognito.api.CompositeKey} for a multi-column PK, or {@code null} when there is
    * no usable PK in the processed columns.
    */
-  private static Object buildSourceKey(
-      ResultSet rs, List<String> pkCols, List<String> columnsToProcess) throws SQLException {
+  private static Object buildSourceKey(SourceRow row, List<String> pkCols) throws SQLException {
     if (pkCols.isEmpty()) {
       return null;
     }
     if (pkCols.size() == 1) {
       String c = pkCols.getFirst();
-      return columnsToProcess.contains(c) ? rs.getObject(c) : null;
+      return row.contains(c) ? row.value(c) : null;
     }
     Object[] vals = new Object[pkCols.size()];
     for (int i = 0; i < pkCols.size(); i++) {
-      if (!columnsToProcess.contains(pkCols.get(i))) {
+      if (!row.contains(pkCols.get(i))) {
         return null;
       }
-      vals[i] = rs.getObject(pkCols.get(i));
+      vals[i] = row.value(pkCols.get(i));
     }
     return new org.identigon.incognito.api.CompositeKey(vals);
   }
@@ -1171,11 +1171,11 @@ public final class TableTransformLoadStage implements PipelineStage {
   interface ColumnTransformer {
     /** Passthrough: returns the value unchanged. */
     ColumnTransformer PASSTHROUGH =
-        (value, rs, pk, sqlType, counter, ctx, meta, recordScope) -> value;
+        (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> value;
 
     Object transform(
         Object value,
-        ResultSet rs,
+        SourceRow row,
         Object sourcePk,
         int sqlType,
         AtomicLong surrogateCounter,

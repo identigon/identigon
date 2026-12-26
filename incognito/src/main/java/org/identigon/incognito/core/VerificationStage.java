@@ -1,6 +1,7 @@
 package org.identigon.incognito.core;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -18,6 +19,7 @@ import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
 import org.identigon.incognito.engine.SchemaInspector;
+import org.identigon.incognito.engine.SqlIdentifiers;
 import org.identigon.incognito.engine.TableDependencyGraph;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.ColumnPolicy;
@@ -234,21 +236,24 @@ public final class VerificationStage implements PipelineStage {
               notNull.append(" AND ");
             }
             join.append("p.")
-                .append(fk.parentColumns().get(i))
+                .append(SqlIdentifiers.quote(fk.parentColumns().get(i)))
                 .append(" = c.")
-                .append(fk.childColumns().get(i));
-            notNull.append("c.").append(fk.childColumns().get(i)).append(" IS NOT NULL");
+                .append(SqlIdentifiers.quote(fk.childColumns().get(i)));
+            notNull
+                .append("c.")
+                .append(SqlIdentifiers.quote(fk.childColumns().get(i)))
+                .append(" IS NOT NULL");
           }
 
           String checkSql =
               "SELECT COUNT(*) FROM "
-                  + tableName
+                  + SqlIdentifiers.quote(tableName)
                   + " c "
                   + "WHERE ("
                   + notNull
                   + ") "
                   + "AND NOT EXISTS (SELECT 1 FROM "
-                  + parentTable
+                  + SqlIdentifiers.quote(parentTable)
                   + " p WHERE "
                   + join
                   + ")";
@@ -428,15 +433,15 @@ public final class VerificationStage implements PipelineStage {
 
           switch (qiStrategy) {
             case JITTER_WITHIN_MONTH -> {
-              truncExpr = "date_trunc('month', " + colName + ")";
+              truncExpr = "date_trunc('month', " + SqlIdentifiers.quote(colName) + ")";
               exact = true;
             }
             case JITTER_WITHIN_YEAR -> {
-              truncExpr = "date_trunc('year', " + colName + ")";
+              truncExpr = "date_trunc('year', " + SqlIdentifiers.quote(colName) + ")";
               exact = true;
             }
             case JITTER_DAYS -> {
-              truncExpr = "date_trunc('year', " + colName + ")";
+              truncExpr = "date_trunc('year', " + SqlIdentifiers.quote(colName) + ")";
               exact = false;
             }
             default -> {
@@ -647,22 +652,22 @@ public final class VerificationStage implements PipelineStage {
       Connection conn, String tableName, String columnName, int threshold) throws SQLException {
 
     // Try pg_stats first (PostgreSQL only; silently falls through on other databases).
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs =
-            stmt.executeQuery(
-                "SELECT n_distinct FROM pg_stats WHERE tablename = '"
-                    + tableName
-                    + "' AND attname = '"
-                    + columnName
-                    + "'")) {
-      if (rs.next()) {
-        float nDistinct = rs.getFloat(1);
-        if (!rs.wasNull() && nDistinct >= 0 && nDistinct < threshold / PG_STATS_MARGIN) {
-          // Comfortably below threshold - pg_stats says it's low-cardinality.
-          return (long) nDistinct;
+    try (PreparedStatement stmt =
+        conn.prepareStatement(
+            "SELECT n_distinct FROM pg_stats"
+                + " WHERE schemaname = current_schema() AND tablename = ? AND attname = ?")) {
+      stmt.setString(1, tableName);
+      stmt.setString(2, columnName);
+      try (ResultSet rs = stmt.executeQuery()) {
+        if (rs.next()) {
+          float nDistinct = rs.getFloat(1);
+          if (!rs.wasNull() && nDistinct >= 0 && nDistinct < threshold / PG_STATS_MARGIN) {
+            // Comfortably below threshold - pg_stats says it's low-cardinality.
+            return (long) nDistinct;
+          }
+          // Otherwise: null, near/above threshold, or negative (fraction-of-rows, likely
+          // high) - fall through to the exact count.
         }
-        // Otherwise: null, near/above threshold, or negative (fraction-of-rows, likely
-        // high) - fall through to the exact count.
       }
     } catch (SQLException e) {
       // Not PostgreSQL, or pg_stats not accessible - pg_stats is only an optimisation, never the
@@ -678,7 +683,11 @@ public final class VerificationStage implements PipelineStage {
     // Exact count.
     try (Statement stmt = conn.createStatement();
         ResultSet rs =
-            stmt.executeQuery("SELECT COUNT(DISTINCT " + columnName + ") FROM " + tableName)) {
+            stmt.executeQuery(
+                "SELECT COUNT(DISTINCT "
+                    + SqlIdentifiers.quote(columnName)
+                    + ") FROM "
+                    + SqlIdentifiers.quote(tableName))) {
       rs.next();
       return rs.getLong(1);
     }
@@ -695,14 +704,14 @@ public final class VerificationStage implements PipelineStage {
     // Check that all non-null email values end with a reserved domain.
     String domainCondition =
         RESERVED_EMAIL_DOMAINS.stream()
-            .map(d -> columnName + " LIKE '%@" + d + "'")
+            .map(d -> SqlIdentifiers.quote(columnName) + " LIKE '%@" + d + "'")
             .collect(Collectors.joining(" OR "));
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND NOT ("
             + domainCondition
@@ -735,14 +744,14 @@ public final class VerificationStage implements PipelineStage {
     // Every non-null postcode's inward code must end in one of the never-used letters.
     String letterCondition =
         POSTCODE_NEVER_USED_LETTERS.stream()
-            .map(l -> "RIGHT(" + columnName + ", 1) = '" + l + "'")
+            .map(l -> "RIGHT(" + SqlIdentifiers.quote(columnName) + ", 1) = '" + l + "'")
             .collect(Collectors.joining(" OR "));
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND NOT ("
             + letterCondition
@@ -774,12 +783,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " !~ '"
             + RESERVED_DOMAIN_REGEX
             + "'";
@@ -810,12 +819,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " !~ '"
             + RESERVED_URL_REGEX
             + "'";
@@ -846,7 +855,8 @@ public final class VerificationStage implements PipelineStage {
 
     // Strip every non-digit character (spaces, the leading +44, etc.) before matching, so
     // formatting differences never cause a false failure - only the digit sequence matters.
-    String digitsExpr = "REGEXP_REPLACE(" + columnName + ", '[^0-9]', '', 'g')";
+    String digitsExpr =
+        "REGEXP_REPLACE(" + SqlIdentifiers.quote(columnName) + ", '[^0-9]', '', 'g')";
     String prefixCondition =
         PHONE_RESERVED_PREFIXES.stream()
             .map(prefix -> digitsExpr + " LIKE '" + prefix + "___'")
@@ -854,9 +864,9 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND NOT ("
             + prefixCondition
@@ -888,12 +898,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " NOT LIKE '"
             + NINO_RESERVED_PREFIX
             + "%'";
@@ -924,12 +934,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " NOT LIKE '"
             + NHS_NUMBER_RESERVED_PREFIX
             + "%'";
@@ -960,12 +970,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " NOT LIKE '"
             + PASSPORT_NUMBER_RESERVED_PREFIX
             + "%'";
@@ -996,12 +1006,12 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
             + " AND "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " NOT LIKE '"
             + DRIVING_LICENCE_NUMBER_RESERVED_PREFIX
             + "%'";
@@ -1029,14 +1039,15 @@ public final class VerificationStage implements PipelineStage {
   private Map<String, Long> queryBucketCounts(Connection conn, String tableName, String truncExpr)
       throws SQLException {
     Map<String, Long> buckets = new LinkedHashMap<>();
+    // A subquery, so that a source column that is itself named "period" cannot win over the label.
     String sql =
-        "SELECT "
+        "SELECT period, COUNT(*) AS cnt FROM (SELECT "
             + truncExpr
-            + " AS period, COUNT(*) AS cnt FROM "
-            + tableName
+            + " AS period FROM "
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
             + truncExpr
-            + " IS NOT NULL GROUP BY period ORDER BY period";
+            + " IS NOT NULL) periods GROUP BY period ORDER BY period";
     try (Statement stmt = conn.createStatement();
         ResultSet rs = stmt.executeQuery(sql)) {
       while (rs.next()) {
@@ -1069,11 +1080,11 @@ public final class VerificationStage implements PipelineStage {
         ResultSet rs =
             stmt.executeQuery(
                 "SELECT DISTINCT "
-                    + columnName
+                    + SqlIdentifiers.quote(columnName)
                     + " FROM "
-                    + tableName
+                    + SqlIdentifiers.quote(tableName)
                     + " WHERE "
-                    + columnName
+                    + SqlIdentifiers.quote(columnName)
                     + " IS NOT NULL LIMIT 1000")) {
       while (rs.next()) {
         sourceValues.add(rs.getString(1));
@@ -1094,11 +1105,11 @@ public final class VerificationStage implements PipelineStage {
     }
     String checkSql =
         "SELECT COUNT(DISTINCT "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + ") FROM "
-            + tableName
+            + SqlIdentifiers.quote(tableName)
             + " WHERE "
-            + columnName
+            + SqlIdentifiers.quote(columnName)
             + " IN ("
             + inClause
             + ")";
@@ -1163,18 +1174,17 @@ public final class VerificationStage implements PipelineStage {
           int rarenessK)
           throws SQLException {
 
-    String cols = String.join(", ", fk.childColumns());
+    String cols =
+        fk.childColumns().stream().map(SqlIdentifiers::quote).collect(Collectors.joining(", "));
     String notNull =
         fk.childColumns().stream()
-            .map(c -> c + " IS NOT NULL")
+            .map(c -> SqlIdentifiers.quote(c) + " IS NOT NULL")
             .collect(Collectors.joining(" AND "));
 
     String sql =
         "SELECT c, COUNT(*) AS parents FROM ("
-            + "SELECT "
-            + cols
-            + ", COUNT(*) AS c FROM "
-            + childTable
+            + "SELECT COUNT(*) AS c FROM "
+            + SqlIdentifiers.quote(childTable)
             + " WHERE "
             + notNull
             + " GROUP BY "

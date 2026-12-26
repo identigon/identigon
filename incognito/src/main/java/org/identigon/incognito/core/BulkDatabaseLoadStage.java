@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
 import org.identigon.incognito.engine.DialectHandler;
+import org.identigon.incognito.engine.SqlIdentifiers;
 
 /**
  * Handles batch insertion of transformed rows into the target database. Isolates dialect-specific
@@ -190,11 +191,11 @@ public final class BulkDatabaseLoadStage implements AutoCloseable {
         UpdateShape shape = entry.getKey();
         String updateSql =
             "UPDATE "
-                + shape.tableName()
+                + SqlIdentifiers.quote(shape.tableName())
                 + " SET "
-                + shape.fkColumn()
+                + SqlIdentifiers.quote(shape.fkColumn())
                 + " = ? WHERE "
-                + shape.pkColumn()
+                + SqlIdentifiers.quote(shape.pkColumn())
                 + " = ?";
 
         try (PreparedStatement stmt = targetConn.prepareStatement(updateSql)) {

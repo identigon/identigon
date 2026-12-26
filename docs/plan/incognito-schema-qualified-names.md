@@ -10,18 +10,17 @@ connection's `search_path`:
 - `SchemaInspector.inspect` discovers only `connection.getSchema()` - the source connection's
   current schema - and ignores `TABLE_SCHEM`/`PKTABLE_SCHEM`. `TableMetadata`, the policy's
   `tables:` map, the key-translation store and the dependency graph are all keyed by bare name.
-- Every SQL statement the engine builds names tables unqualified (see
-  `docs/plan/incognito-identifier-quoting.md` for the list), so the target connection's
-  `search_path` silently decides which table is loaded, guarded, cleaned up or verified. Nothing
-  checks that it points at the same schema the source was discovered from.
+- Every SQL statement the engine builds names tables unqualified (every call to
+  `SqlIdentifiers.quote` with a table name), so the target connection's `search_path` silently
+  decides which table is loaded, guarded, cleaned up or verified. Nothing checks that it points at
+  the same schema the source was discovered from.
 - `PostgresDialectHandler.dropForeignKeysReferencing` reads `pg_constraint` across **every**
   namespace, matches parent tables by bare `relname`, then runs
   `ALTER TABLE <child> DROP CONSTRAINT` unqualified. In a target with two schemas that both hold a
   table of that name, it captures constraints belonging to the other schema and then drops or
   recreates them against whichever table `search_path` resolves - failing the run at best.
-- `VerificationStage.countDistinctWithPgStatsPreFilter` reads `pg_stats` without a `schemaname`
-  filter, so a same-named table's statistics elsewhere can feed the distinguishing lint. The lint is
-  a safety net, not the privacy gate, but a wrong low estimate skips the exact count.
+- `VerificationStage.countDistinctWithPgStatsPreFilter` filters `pg_stats` on `current_schema()`,
+  which has to become the policy's schema.
 
 Consequences for a multi-schema database: tables outside the current schema are never discovered, so
 the clone is not schema-identical and nothing in the `AnonymisationReport` says so. An FK into
@@ -45,11 +44,11 @@ Step 1 changes the policy schema (a new root key), so update `docs/spec/incognit
 
 ## 3. Tests
 
-See `docs/plan/incognito-identifier-and-schema-e2e-tests.md`: a target with the cloned schema plus a
-decoy schema holding same-named tables (with FKs of their own) is the acceptance test - the decoy
-must come through the run untouched.
+See `docs/plan/incognito-schema-e2e-tests.md`: a target with the cloned schema plus a decoy schema
+holding same-named tables (with FKs of their own) is the acceptance test - the decoy must come
+through the run untouched.
 
 ## 4. Build on
 
-`docs/plan/incognito-identifier-quoting.md`'s shared quoting helper - give it an optional schema so
-qualifying names is one change at each call site, not two.
+`engine.SqlIdentifiers`, the shared quoting helper - give it an optional schema so qualifying names
+is one change at each call site, not two.

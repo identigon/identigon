@@ -13,6 +13,7 @@ import org.identigon.incognito.engine.DialectHandler;
 import org.identigon.incognito.engine.GenericDialectHandler;
 import org.identigon.incognito.engine.PostgresDialectHandler;
 import org.identigon.incognito.engine.SchemaInspector;
+import org.identigon.incognito.engine.SqlIdentifiers;
 import org.identigon.incognito.engine.TableDependencyGraph;
 
 /**
@@ -105,7 +106,7 @@ public final class IncognitoCleanUpHandler {
         // 1. Truncate partially loaded data
         try (Statement stmt = targetConn.createStatement()) {
           // Truncate to wipe out partially loaded data
-          stmt.execute("DELETE FROM " + tableName);
+          stmt.execute("DELETE FROM " + SqlIdentifiers.quote(tableName));
         } catch (SQLException e) {
           warnCompensation("truncate partially loaded data", tableName, e);
         }

@@ -14,16 +14,6 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
-## Quote every SQL identifier incognito builds
-
-**Type:** bug - **Importance:** high - **Effort:** medium **Project:** incognito
-
-The dialect handlers quote table and column names, but the stages above them concatenate raw catalog
-names - the source `SELECT`, the deferred cyclic-FK `UPDATE`, the non-empty-target guard, the
-compensation `DELETE`, and every verification query - so a mixed-case or reserved-word name
-(`"Customer"`, `order`) fails the run at the first source read. The `pg_stats` lookup also splices
-names into string literals. Call sites and approach in `docs/plan/incognito-identifier-quoting.md`.
-
 ## Make incognito schema-aware instead of relying on `search_path`
 
 **Type:** bug - **Importance:** high - **Effort:** high **Project:** incognito
@@ -87,15 +77,14 @@ source-versus-target verification compares different moments. Needs an ADR choos
 shared `REPEATABLE READ` connection and an exported snapshot. See
 `docs/plan/incognito-consistent-source-snapshot.md`.
 
-## Full-pipeline tests for awkward identifiers and multi-schema databases
+## Full-pipeline tests for multi-schema databases
 
 **Type:** debt - **Importance:** medium - **Effort:** medium **Project:** incognito
 
-Quoting and schema handling are tested only inside the dialect handler; no test runs discovery,
-load, deferred cyclic-FK update, verification and compensation over mixed-case or reserved-word
-names, or against a target with a decoy schema of same-named tables. These are the acceptance tests
-for the two entries above and land with them. Scenarios in
-`docs/plan/incognito-identifier-and-schema-e2e-tests.md`.
+Schema handling is tested only inside the dialect handler; no test runs the pipeline against a
+target with a decoy schema of same-named tables. These are the acceptance tests for the schema-aware
+entry above and land with it. effigies also has no end-to-end run over mixed-case and reserved-word
+names. Scenarios in `docs/plan/incognito-schema-e2e-tests.md`.
 
 ## Accept an encoded, high-entropy `IDENTIGON_SALT`
 
@@ -115,9 +104,9 @@ call that out in the changelog.
 
 Both are about 1,200 lines, held under PMD only by excluding its size and complexity rules.
 `VerificationStage.process` alone runs six independent checks in ~470 lines, nine fictionality
-checks are near-copies of one query, and every column transformer takes eight parameters. The
-quoting, schema and snapshot work above touches nearly every SQL statement in both, so splitting
-them first shrinks those changes. Proposed split in `docs/plan/incognito-split-large-stages.md`.
+checks are near-copies of one query, and every column transformer takes eight parameters. The schema
+and snapshot work above touches nearly every SQL statement in both, so splitting them first shrinks
+those changes. Proposed split in `docs/plan/incognito-split-large-stages.md`.
 
 ## Say what a run guarantees: de-identification, not proven anonymity
 

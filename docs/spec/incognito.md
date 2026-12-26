@@ -920,6 +920,11 @@ protect.
 
 v1.0 targets **PostgreSQL** only; `GenericDialectHandler` is an uncertified ANSI fallback.
 
+Every table and column name in the SQL Incognito builds is double-quoted, exactly as the catalog
+reports it, so mixed-case names, reserved words and names containing spaces or quotes load and
+verify like any other. Source values are read by position, because JDBC matches column labels
+without regard to case.
+
 | Dialect                        | Batch Optimisation           | Sequence Reset                  | FK / Trigger / Identity                                                                                                                    |
 | :----------------------------- | :--------------------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |
 | **PostgreSQL** (Tier-1)        | `reWriteBatchedInserts=true` | `SELECT setval('seq', max_val)` | `SET session_replication_role='replica'` (superuser) or `ALTER TABLE tbl DISABLE TRIGGER USER` (owner fallback); `OVERRIDING SYSTEM VALUE` |
