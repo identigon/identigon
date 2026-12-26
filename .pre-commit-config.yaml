@@ -171,3 +171,11 @@ repos:
         language: pygrep
         entry: '\x00'
         files: \.(java|kts|toml|md|ya?ml|sql|py|sh|ps1)$
+
+      # Checks the workflows, including ShellCheck on each `run:` step where ShellCheck is on PATH. Needs
+      # actionlint on PATH (`scoop install actionlint`).
+      - id: actionlint
+        name: actionlint (GitHub Actions workflows)
+        language: system
+        entry: actionlint
+        files: ^\.github/workflows/[^/]+\.ya?ml$
