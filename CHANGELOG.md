@@ -23,6 +23,8 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-26
+
 ### Added
 
 - **incognito:** A `schema` setting in `policy.yaml` (`AnonymisationPolicy.Builder.schema`) names
