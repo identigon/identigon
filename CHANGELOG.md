@@ -23,6 +23,8 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-26
+
 ### Fixed
 
 - **incognito:** A run that fails while loading no longer deletes the rows of target tables that are
