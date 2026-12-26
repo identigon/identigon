@@ -25,6 +25,8 @@ import java.util.function.Consumer;
  *     §5.1/§5.2) - {@code EPHEMERAL} by default. Only the mode travels here, never the salt bytes:
  *     {@code PERSISTENT}/{@code REPRODUCIBLE} still require the caller to supply the actual salt
  *     separately, via {@code IncognitoPipeline.Builder#persistentSalt}/{@code #reproducible}.
+ * @param schema the one schema to clone, on both databases and spelt as the catalog reports it;
+ *     {@code null} (the default) means each connection's own current schema (SPEC §6)
  */
 public record AnonymisationPolicy(
     int maxCategoricalCardinality,
@@ -32,7 +34,8 @@ public record AnonymisationPolicy(
     org.identigon.incognito.api.StructuralUniquenessMode structuralUniqueness,
     int structuralRarenessK,
     Map<String, TablePolicy> tables,
-    org.identigon.incognito.api.SaltMode saltMode) {
+    org.identigon.incognito.api.SaltMode saltMode,
+    String schema) {
   /** Takes an unmodifiable, order-preserving defensive copy of the table map. */
   public AnonymisationPolicy {
     tables = Collections.unmodifiableMap(new LinkedHashMap<>(tables));
@@ -71,6 +74,7 @@ public record AnonymisationPolicy(
     private final Map<String, TablePolicy> tables = new LinkedHashMap<>();
     private org.identigon.incognito.api.SaltMode saltMode =
         org.identigon.incognito.api.SaltMode.EPHEMERAL;
+    private String schema;
 
     /**
      * Sets the VARCHAR/SENSITIVE categorical threshold for the misdeclaration lint (SPEC §4.1).
@@ -134,6 +138,19 @@ public record AnonymisationPolicy(
     }
 
     /**
+     * Sets the one schema to clone. The source is read from, and the target loaded into, the schema
+     * of this name, whatever either connection's current schema is.
+     *
+     * @param schema the schema name, as the catalog reports it; default {@code null}, each
+     *     connection's own current schema
+     * @return this builder
+     */
+    public Builder schema(String schema) {
+      this.schema = schema;
+      return this;
+    }
+
+    /**
      * Adds a table policy.
      *
      * @param tablePolicy the table policy
@@ -169,7 +186,8 @@ public record AnonymisationPolicy(
           structuralUniqueness,
           structuralRarenessK,
           tables,
-          saltMode);
+          saltMode,
+          schema);
     }
   }
 }

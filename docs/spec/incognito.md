@@ -504,6 +504,7 @@ structuralUniqueness: OFF        # default; per-FK-edge relational-fingerprint f
 structuralRarenessK: 5           # rareness cutoff for structuralUniqueness findings
 saltMode: EPHEMERAL              # default; how this run is keyed. EPHEMERAL | PERSISTENT | REPRODUCIBLE (§5.1/§5.2) -
                                   # only the mode lives here, never the salt itself (supplied separately by the caller)
+schema: public                   # the one schema to clone, on both databases; default: each connection's current schema
 
 tables:
   customers:
@@ -527,6 +528,13 @@ tables:
       start_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
       end_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
 ```
+
+**`schema` names the one schema to clone.** It is spelt exactly as the catalog reports it, and
+applies to both databases: a source or target without a schema of that name fails the run before
+anything is written. Without it, each connection's own current schema is used, so the two can
+differ. Tables are declared by bare name; a run never covers more than one schema. The physical
+tables of every other schema, except the system ones, are named in the `SchemaDiscoveryStage` result
+and so in the DPIA report.
 
 **Names of `directIdStrategy` values.** A policy file uses `DirectIdStrategy.policyName()`: the Java
 constant without its `ALTEREGO_` prefix (`EMAIL` for `ALTEREGO_EMAIL`), except that
@@ -683,6 +691,8 @@ public record AnonymisationPolicy(...) {                       // fields elided
         Builder saltMode(SaltMode mode); // default EPHEMERAL; declares intent only - the salt
                                           // bytes themselves still come from the caller (§5.1/§5.2)
 
+        Builder schema(String schema); // default null: each connection's current schema (§6)
+
         Builder table(String name, java.util.function.Consumer<TablePolicy.Builder> spec);
 
         AnonymisationPolicy build();
@@ -837,12 +847,21 @@ every problem across the whole schema at once - not one table, or one column, pe
 strategy on any other type is rejected because only a temporal value can be shifted: anything else
 would reach the target unchanged.
 
+**Foreign keys to another schema.** The parent is not cloned (§6), so no key translation exists for
+it. A column of such a key fails the check if its role would write a new value. It passes if the
+column keeps its real value (`PAYLOAD`, `SENSITIVE` with `distinguishing: false`, or a primary key
+with `PASSTHROUGH_SURROGATE`) or is emptied (`CLEAR`). `VerificationStage` then fails the run if a
+kept key has no matching row in the target's copy of the parent. `SchemaInspector` reports these
+keys only in `TableMetadata.foreignKeysToOtherSchemas`, apart from the keys within the schema, so a
+parent is never confused with a same-named table in the cloned schema.
+
 **Reachable without a full run.**
 `SchemaDiscoveryStage.validate(List<TableMetadata>, AnonymisationPolicy)` is this same check,
 public, and callable directly against an already-inspected schema - no target connection, no
 `PipelineContext`, no dependency-graph computation. `process` calls it internally; `effigies`'
-`validate` command calls it directly, pairing it with its own `SchemaInspector.inspect(source)` call
-to check a policy without committing to a full `run`.
+`validate` command calls it directly, pairing it with its own
+`SchemaInspector.discover(source, schema)` call to check a policy without committing to a full
+`run`.
 
 **Inference lives in `effigies` only.** incognito's own `autoInfer` flag and `PolicyInferrer` were
 removed at v2.0.0 - inference is authoring, not execution, and fail-closed classification meant it
@@ -922,8 +941,11 @@ v1.0 targets **PostgreSQL** only; `GenericDialectHandler` is an uncertified ANSI
 
 Every table and column name in the SQL Incognito builds is double-quoted, exactly as the catalog
 reports it, so mixed-case names, reserved words and names containing spaces or quotes load and
-verify like any other. Source values are read by position, because JDBC matches column labels
-without regard to case.
+verify like any other. Every table name is also qualified with its schema (§6), and every catalog
+query is restricted to that schema, so a connection's `search_path` never decides which table is
+read, loaded, altered or emptied. In the owner fallback, only foreign keys between two tables of the
+cloned schema are dropped and recreated. Source values are read by position, because JDBC matches
+column labels without regard to case.
 
 | Dialect                        | Batch Optimisation           | Sequence Reset                  | FK / Trigger / Identity                                                                                                                    |
 | :----------------------------- | :--------------------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,8 +1,13 @@
 package org.identigon.incognito.engine;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.identigon.incognito.api.IncognitoException;
 
@@ -29,6 +34,9 @@ public class SchemaInspector {
    *     SYSTEM VALUE
    * @param columnTypes {@code column -> java.sql.Types} code, for the opaque-type audit (SPEC §7.2)
    * @param foreignKeyConstraints grouped, composite-aware FK constraints (SPEC §5.2)
+   * @param foreignKeysToOtherSchemas FK constraints whose parent table is in another schema. They
+   *     appear only here, never in {@code foreignKeys} or {@code foreignKeyConstraints}, so a
+   *     parent cannot be mistaken for a table of the same name in this schema
    */
   public record TableMetadata(
       String tableName,
@@ -41,8 +49,92 @@ public class SchemaInspector {
       List<String> identityColumns, // IS_AUTOINCREMENT=YES - inserted with OVERRIDING SYSTEM VALUE
       Map<String, Integer>
           columnTypes, // column -> java.sql.Types code (for the opaque-type audit, SPEC §7.2)
-      List<ForeignKeyConstraint> foreignKeyConstraints // grouped FKs (composite-aware, SPEC §5.2)
-      ) {}
+      List<ForeignKeyConstraint> foreignKeyConstraints, // grouped FKs (composite-aware, SPEC §5.2)
+      List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas) {
+
+    /**
+     * Describes a table with no foreign key into another schema.
+     *
+     * @param tableName the table name
+     * @param primaryKeyColumns the primary-key columns, in key order
+     * @param foreignKeys per-column {@code fkColumn -> parentTable}
+     * @param uniqueCandidateKeys columns backing a unique index that is not the primary key
+     * @param columns all columns, in ordinal order
+     * @param generatedColumns computed columns
+     * @param identityColumns identity columns
+     * @param columnTypes {@code column -> java.sql.Types} code
+     * @param foreignKeyConstraints grouped, composite-aware FK constraints
+     */
+    public TableMetadata(
+        String tableName,
+        List<String> primaryKeyColumns,
+        Map<String, String> foreignKeys,
+        List<String> uniqueCandidateKeys,
+        List<String> columns,
+        List<String> generatedColumns,
+        List<String> identityColumns,
+        Map<String, Integer> columnTypes,
+        List<ForeignKeyConstraint> foreignKeyConstraints) {
+      this(
+          tableName,
+          primaryKeyColumns,
+          foreignKeys,
+          uniqueCandidateKeys,
+          columns,
+          generatedColumns,
+          identityColumns,
+          columnTypes,
+          foreignKeyConstraints,
+          List.of());
+    }
+
+    /**
+     * Finds the foreign key into another schema that a column belongs to.
+     *
+     * @param column the column name
+     * @return the foreign key, or empty if the column is not part of one
+     */
+    public Optional<ForeignKeyToOtherSchema> foreignKeyToOtherSchema(String column) {
+      return foreignKeysToOtherSchemas.stream()
+          .filter(fk -> fk.constraint().childColumns().contains(column))
+          .findFirst();
+    }
+  }
+
+  /**
+   * A foreign key whose parent table is in a schema that is not being cloned.
+   *
+   * @param parentSchema the parent table's schema
+   * @param constraint the foreign key; its {@code parentTable} is a table in {@code parentSchema}
+   */
+  public record ForeignKeyToOtherSchema(String parentSchema, ForeignKeyConstraint constraint) {}
+
+  /**
+   * What one schema of a database holds, and which tables the database holds outside it.
+   *
+   * @param schema the schema inspected, or {@code null} on a database without schemas
+   * @param tables the schema's physical tables
+   * @param tablesInOtherSchemas the names of the physical tables in every other schema except the
+   *     system ones, by schema
+   */
+  public record Discovery(
+      String schema, List<TableMetadata> tables, Map<String, List<String>> tablesInOtherSchemas) {
+
+    /**
+     * Lists the tables outside the inspected schema, none of which can be cloned with it.
+     *
+     * @return for example {@code billing (invoice, payment), ref (country)}, or empty if there are
+     *     none
+     */
+    public Optional<String> otherTables() {
+      return tablesInOtherSchemas.isEmpty()
+          ? Optional.empty()
+          : Optional.of(
+              tablesInOtherSchemas.entrySet().stream()
+                  .map(e -> e.getKey() + " (" + String.join(", ", e.getValue()) + ")")
+                  .collect(Collectors.joining(", ")));
+    }
+  }
 
   /**
    * One foreign-key constraint, composite-aware: {@code childColumns[i]} references {@code
@@ -66,7 +158,7 @@ public class SchemaInspector {
   }
 
   /**
-   * Inspects the target database schema via JDBC DatabaseMetaData. Filters out VIEW and
+   * Inspects the connection's current schema via JDBC DatabaseMetaData. Filters out VIEW and
    * MATERIALIZED VIEW objects, keeping physical TABLE objects only.
    *
    * @param dataSource DataSource connection.
@@ -75,16 +167,78 @@ public class SchemaInspector {
    */
   public List<TableMetadata> inspect(DataSource dataSource)
       throws IncognitoException.SchemaException {
+    return discover(dataSource, null).tables();
+  }
+
+  /**
+   * Fails unless the database has a schema of exactly this name.
+   *
+   * @param connection a connection to the database
+   * @param schema the schema name, as the catalog reports it
+   * @param database which database this is, for the message: {@code source} or {@code target}
+   * @throws SQLException if the schemas cannot be listed
+   * @throws IncognitoException.SchemaException if there is no such schema
+   */
+  public static void requireSchema(Connection connection, String schema, String database)
+      throws SQLException {
+    List<String> existing = new java.util.ArrayList<>();
+    try (java.sql.ResultSet rs = connection.getMetaData().getSchemas()) {
+      while (rs.next()) {
+        existing.add(rs.getString("TABLE_SCHEM"));
+      }
+    }
+    if (!existing.contains(schema)) {
+      throw new IncognitoException.SchemaException(
+          "There is no schema '"
+              + schema
+              + "' in the "
+              + database
+              + " database. It has: "
+              + existing.stream().filter(s -> !isSystemSchema(s)).collect(Collectors.joining(", "))
+              + ". Upper and lower case must match.");
+    }
+  }
+
+  private static boolean isSystemSchema(String schema) {
+    String name = schema.toLowerCase(Locale.ROOT);
+    return "information_schema".equals(name) || name.startsWith("pg_");
+  }
+
+  /**
+   * Inspects one schema, as {@link #inspect} does, and lists the tables every other schema holds.
+   *
+   * @param dataSource the database to inspect
+   * @param requestedSchema the schema to inspect, spelt as the catalog reports it, or {@code null}
+   *     for the connection's current schema
+   * @return the schema's tables, and the names of the tables outside it
+   * @throws IncognitoException.SchemaException if JDBC inspection fails, or there is no such schema
+   */
+  public Discovery discover(DataSource dataSource, String requestedSchema)
+      throws IncognitoException.SchemaException {
     List<TableMetadata> tables = new java.util.ArrayList<>();
+    Map<String, List<String>> tablesInOtherSchemas = new java.util.TreeMap<>();
+    String schema;
     try (Connection connection = dataSource.getConnection()) {
       java.sql.DatabaseMetaData meta = connection.getMetaData();
       String catalog = connection.getCatalog();
-      String schema = connection.getSchema();
+      if (requestedSchema != null) {
+        requireSchema(connection, requestedSchema, "source");
+      }
+      schema = requestedSchema != null ? requestedSchema : connection.getSchema();
 
       try (java.sql.ResultSet tablesRs =
-          meta.getTables(catalog, schema, "%", new String[] {"TABLE"})) {
+          meta.getTables(catalog, null, "%", new String[] {"TABLE"})) {
         while (tablesRs.next()) {
           String tableName = tablesRs.getString("TABLE_NAME");
+          String tableSchema = tablesRs.getString("TABLE_SCHEM");
+          if (!Objects.equals(schema, tableSchema)) {
+            if (tableSchema != null && !isSystemSchema(tableSchema)) {
+              tablesInOtherSchemas
+                  .computeIfAbsent(tableSchema, k -> new java.util.ArrayList<>())
+                  .add(tableName);
+            }
+            continue;
+          }
 
           List<String> columns = new java.util.ArrayList<>();
           List<String> generatedColumns = new java.util.ArrayList<>();
@@ -107,8 +261,9 @@ public class SchemaInspector {
 
           try (java.sql.ResultSet colsRs = meta.getColumns(catalog, schema, tableName, "%")) {
             while (colsRs.next()) {
-              // getColumns takes a pattern, in which the "_" of "user_role" matches any character.
-              if (!tableName.equals(colsRs.getString("TABLE_NAME"))) {
+              // getColumns takes patterns, in which the "_" of "user_role" matches any character.
+              if (!tableName.equals(colsRs.getString("TABLE_NAME"))
+                  || !Objects.equals(schema, colsRs.getString("TABLE_SCHEM"))) {
                 continue;
               }
               String colName = colsRs.getString("COLUMN_NAME");
@@ -140,23 +295,36 @@ public class SchemaInspector {
               String pkColumnName = fksRs.getString("PKCOLUMN_NAME");
               short keySeq = fksRs.getShort("KEY_SEQ");
               String fkName = fksRs.getString("FK_NAME");
-              foreignKeys.put(fkColumnName, pkTableName);
+              String pkTableSchema = fksRs.getString("PKTABLE_SCHEM");
+              if (Objects.equals(schema, pkTableSchema)) {
+                foreignKeys.put(fkColumnName, pkTableName);
+              }
               String groupKey =
                   (fkName != null && !fkName.isEmpty())
                       ? fkName
                       : (pkTableName + "\0" + fkColumnName);
               fkGroups
                   .computeIfAbsent(groupKey, k -> new java.util.ArrayList<>())
-                  .add(new Object[] {keySeq, fkColumnName, pkTableName, pkColumnName});
+                  .add(
+                      new Object[] {
+                        keySeq, fkColumnName, pkTableName, pkColumnName, pkTableSchema
+                      });
             }
           }
           List<ForeignKeyConstraint> foreignKeyConstraints = new java.util.ArrayList<>();
+          List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas = new java.util.ArrayList<>();
           for (java.util.List<Object[]> grp : fkGroups.values()) {
             grp.sort(java.util.Comparator.comparingInt(a -> (Short) a[0]));
             String parentTable = (String) grp.get(0)[2];
             List<String> childCols = grp.stream().map(a -> (String) a[1]).toList();
             List<String> parentCols = grp.stream().map(a -> (String) a[3]).toList();
-            foreignKeyConstraints.add(new ForeignKeyConstraint(parentTable, childCols, parentCols));
+            ForeignKeyConstraint fk = new ForeignKeyConstraint(parentTable, childCols, parentCols);
+            String parentSchema = (String) grp.get(0)[4];
+            if (Objects.equals(schema, parentSchema)) {
+              foreignKeyConstraints.add(fk);
+            } else {
+              foreignKeysToOtherSchemas.add(new ForeignKeyToOtherSchema(parentSchema, fk));
+            }
           }
 
           // Group by INDEX_NAME first: a column is only a genuine independently-unique
@@ -198,12 +366,13 @@ public class SchemaInspector {
                   generatedColumns,
                   identityColumns,
                   columnTypes,
-                  foreignKeyConstraints));
+                  foreignKeyConstraints,
+                  foreignKeysToOtherSchemas));
         }
       }
-    } catch (java.sql.SQLException e) {
+    } catch (SQLException e) {
       throw new IncognitoException.SchemaException("Failed to inspect schema", e);
     }
-    return tables;
+    return new Discovery(schema, tables, tablesInOtherSchemas);
   }
 }

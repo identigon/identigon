@@ -11,8 +11,21 @@ import java.util.stream.Collectors;
  */
 public final class GenericDialectHandler implements DialectHandler {
 
-  /** Creates a generic ANSI dialect handler. */
-  public GenericDialectHandler() {}
+  private final String schema;
+
+  /** Creates a generic ANSI dialect handler for the connection's current schema. */
+  public GenericDialectHandler() {
+    this(null);
+  }
+
+  /**
+   * Creates a generic ANSI dialect handler for one schema.
+   *
+   * @param schema the schema holding the tables, or {@code null} for the current one
+   */
+  public GenericDialectHandler(String schema) {
+    this.schema = schema;
+  }
 
   @Override
   public void preLoadTable(Connection targetConn, String tableName) throws SQLException {
@@ -24,7 +37,7 @@ public final class GenericDialectHandler implements DialectHandler {
     String cols = columns.stream().map(SqlIdentifiers::quote).collect(Collectors.joining(", "));
     String placeholders = columns.stream().map(c -> "?").collect(Collectors.joining(", "));
     return "INSERT INTO "
-        + SqlIdentifiers.quote(tableName)
+        + SqlIdentifiers.quote(schema, tableName)
         + " ("
         + cols
         + ") VALUES ("

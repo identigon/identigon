@@ -19,8 +19,21 @@ public final class PostgresDialectHandler implements DialectHandler {
 
   private static final System.Logger LOG = System.getLogger(PostgresDialectHandler.class.getName());
 
-  /** Creates a PostgreSQL dialect handler. */
-  public PostgresDialectHandler() {}
+  private final String schema;
+
+  /** Creates a PostgreSQL dialect handler for the connection's current schema. */
+  public PostgresDialectHandler() {
+    this(null);
+  }
+
+  /**
+   * Creates a PostgreSQL dialect handler for one schema.
+   *
+   * @param schema the schema holding the tables, or {@code null} for the current one
+   */
+  public PostgresDialectHandler(String schema) {
+    this.schema = schema;
+  }
 
   /**
    * PostgreSQL SQLSTATE for "insufficient privilege" - the specific, expected non-superuser
@@ -54,7 +67,8 @@ public final class PostgresDialectHandler implements DialectHandler {
           e.getSQLState(),
           tableName);
       try (Statement stmt = targetConn.createStatement()) {
-        stmt.execute("ALTER TABLE " + SqlIdentifiers.quote(tableName) + " DISABLE TRIGGER USER");
+        stmt.execute(
+            "ALTER TABLE " + SqlIdentifiers.quote(schema, tableName) + " DISABLE TRIGGER USER");
       } catch (SQLException fallbackFailure) {
         // Keep the original cause visible rather than letting the fallback's own failure
         // silently replace it - whoever debugs this needs both.
@@ -69,7 +83,7 @@ public final class PostgresDialectHandler implements DialectHandler {
     String cols = columns.stream().map(SqlIdentifiers::quote).collect(Collectors.joining(", "));
     String placeholders = columns.stream().map(c -> "?").collect(Collectors.joining(", "));
     return "INSERT INTO "
-        + SqlIdentifiers.quote(tableName)
+        + SqlIdentifiers.quote(schema, tableName)
         + " ("
         + cols
         + ") "
@@ -95,7 +109,8 @@ public final class PostgresDialectHandler implements DialectHandler {
   public void postLoadTable(Connection targetConn, String tableName) throws SQLException {
     // Safe to call even if we didn't disable triggers this way, to ensure they are enabled
     try (Statement stmt = targetConn.createStatement()) {
-      stmt.execute("ALTER TABLE " + SqlIdentifiers.quote(tableName) + " ENABLE TRIGGER USER");
+      stmt.execute(
+          "ALTER TABLE " + SqlIdentifiers.quote(schema, tableName) + " ENABLE TRIGGER USER");
     } catch (SQLException e) {
       // Often benign: on the superuser session_replication_role path triggers were never disabled
       // via ALTER TABLE, so re-enabling can fail harmlessly. Surface at DEBUG for diagnosis only.
@@ -132,7 +147,7 @@ public final class PostgresDialectHandler implements DialectHandler {
       try (ResultSet rs =
           stmt.executeQuery(
               "SELECT pg_get_serial_sequence("
-                  + quoteLiteral(SqlIdentifiers.quote(tableName))
+                  + quoteLiteral(SqlIdentifiers.quote(schema, tableName))
                   + ", "
                   + quoteLiteral(pkCol)
                   + ")")) {
@@ -149,7 +164,7 @@ public final class PostgresDialectHandler implements DialectHandler {
                     + "(SELECT COALESCE(MAX("
                     + SqlIdentifiers.quote(pkCol)
                     + "), 1) FROM "
-                    + SqlIdentifiers.quote(tableName)
+                    + SqlIdentifiers.quote(schema, tableName)
                     + "))");
           }
         }
@@ -165,7 +180,9 @@ public final class PostgresDialectHandler implements DialectHandler {
     }
 
     // Capture the FK constraints whose referenced (parent) table is cyclic, with their exact
-    // definitions (pg_get_constraintdef), so they can be recreated verbatim after the load.
+    // definitions (pg_get_constraintdef), so they can be recreated verbatim after the load. Both
+    // tables must be in the schema being loaded: a same-named table elsewhere is not ours to alter,
+    // and a foreign key from another schema cannot be violated by adding rows to its parent.
     List<DroppedForeignKey> captured = new ArrayList<>();
     String query =
         "SELECT child.relname AS child_table, con.conname AS name, "
@@ -173,14 +190,17 @@ public final class PostgresDialectHandler implements DialectHandler {
             + "FROM pg_constraint con "
             + "JOIN pg_class child ON child.oid = con.conrelid "
             + "JOIN pg_class parent ON parent.oid = con.confrelid "
-            + "WHERE con.contype = 'f'";
-    try (Statement stmt = targetConn.createStatement();
-        ResultSet rs = stmt.executeQuery(query)) {
-      while (rs.next()) {
-        if (cyclicParentTables.contains(rs.getString("parent_table"))) {
-          captured.add(
-              new DroppedForeignKey(
-                  rs.getString("child_table"), rs.getString("name"), rs.getString("def")));
+            + "JOIN pg_namespace n ON n.oid = child.relnamespace AND n.oid = parent.relnamespace "
+            + "WHERE con.contype = 'f' AND n.nspname = COALESCE(?, current_schema())";
+    try (PreparedStatement stmt = targetConn.prepareStatement(query)) {
+      stmt.setString(1, schema);
+      try (ResultSet rs = stmt.executeQuery()) {
+        while (rs.next()) {
+          if (cyclicParentTables.contains(rs.getString("parent_table"))) {
+            captured.add(
+                new DroppedForeignKey(
+                    rs.getString("child_table"), rs.getString("name"), rs.getString("def")));
+          }
         }
       }
     }
@@ -192,7 +212,7 @@ public final class PostgresDialectHandler implements DialectHandler {
           for (DroppedForeignKey fk : captured) {
             stmt.execute(
                 "ALTER TABLE "
-                    + SqlIdentifiers.quote(fk.tableName())
+                    + SqlIdentifiers.quote(schema, fk.tableName())
                     + " DROP CONSTRAINT "
                     + SqlIdentifiers.quote(fk.constraintName()));
           }
@@ -209,7 +229,7 @@ public final class PostgresDialectHandler implements DialectHandler {
           for (DroppedForeignKey fk : dropped) {
             stmt.execute(
                 "ALTER TABLE "
-                    + SqlIdentifiers.quote(fk.tableName())
+                    + SqlIdentifiers.quote(schema, fk.tableName())
                     + " ADD CONSTRAINT "
                     + SqlIdentifiers.quote(fk.constraintName())
                     + " "

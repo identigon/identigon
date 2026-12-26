@@ -14,17 +14,6 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
-## Make incognito schema-aware instead of relying on `search_path`
-
-**Type:** bug - **Importance:** high - **Effort:** high **Project:** incognito
-
-Tables are identified by bare name and every statement resolves through each connection's
-`search_path`: discovery sees only the source's current schema, other schemas are silently absent
-from the clone, and the owner-mode FK drop/recreate matches `pg_constraint` by bare name across all
-namespaces, so a same-named table in another target schema can have its constraints dropped and
-recreated. Start with one explicit, fully qualified schema; multiple schemas later. See
-`docs/plan/incognito-schema-qualified-names.md`.
-
 ## Prove fail-closed holds when the schema drifts after approval
 
 **Type:** debt - **Importance:** high - **Effort:** medium **Project:** incognito
@@ -77,14 +66,15 @@ source-versus-target verification compares different moments. Needs an ADR choos
 shared `REPEATABLE READ` connection and an exported snapshot. See
 `docs/plan/incognito-consistent-source-snapshot.md`.
 
-## Full-pipeline tests for multi-schema databases
+## Clone several schemas in one run
 
-**Type:** debt - **Importance:** medium - **Effort:** medium **Project:** incognito
+**Type:** feature - **Importance:** medium - **Effort:** high **Project:** incognito
 
-Schema handling is tested only inside the dialect handler; no test runs the pipeline against a
-target with a decoy schema of same-named tables. These are the acceptance tests for the schema-aware
-entry above and land with it. effigies also has no end-to-end run over mixed-case and reserved-word
-names. Scenarios in `docs/plan/incognito-schema-e2e-tests.md`.
+A run clones the one schema its policy names, and reports the tables of every other schema as not
+copied. A database that spreads related tables over several schemas needs a run and a policy for
+each, and a foreign key between them can only keep its real key or be emptied. Supporting several
+means identifying a table by schema and name in `TableMetadata`, the dependency graph and the key
+stores, and in the policy's `tables:` keys, so it needs an ADR.
 
 ## Accept an encoded, high-entropy `IDENTIGON_SALT`
 
@@ -104,9 +94,9 @@ call that out in the changelog.
 
 Both are about 1,200 lines, held under PMD only by excluding its size and complexity rules.
 `VerificationStage.process` alone runs six independent checks in ~470 lines, nine fictionality
-checks are near-copies of one query, and every column transformer takes eight parameters. The schema
-and snapshot work above touches nearly every SQL statement in both, so splitting them first shrinks
-those changes. Proposed split in `docs/plan/incognito-split-large-stages.md`.
+checks are near-copies of one query, and every column transformer takes eight parameters. The
+snapshot work above changes every source read in both, so splitting them first shrinks that change.
+Proposed split in `docs/plan/incognito-split-large-stages.md`.
 
 ## Say what a run guarantees: de-identification, not proven anonymity
 
@@ -279,15 +269,6 @@ and still run each time to validate it - so the Docker probe (needed only by inc
 minimum) should move out of configuration, e.g. into the coverage-verification task itself. Needs
 `org.gradle.configuration-cache=true` plus a pass over the build scripts and plugins (SpotBugs,
 Spotless) for compatibility problems.
-
-## Pass `release.yml`'s `tag` input to shell through `env:`
-
-**Type:** bug - **Importance:** low - **Effort:** low
-
-The "Derive the release version" step interpolates `${{ inputs.tag }}` straight into its script, so
-a crafted tag value would run as shell. Only users with write access can dispatch the workflow,
-which limits the risk, but GitHub's hardening guidance is to pass inputs through `env:` and quote
-the variable.
 
 ## Record why Java 25 is the minimum runtime
 

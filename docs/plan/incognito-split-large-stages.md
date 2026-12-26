@@ -6,10 +6,9 @@ Status: not started. Delete once done and green.
 
 Each is about 1,200 lines, and most of that sits in a few very long methods. PMD's size and
 complexity rules (`GodClass`, `CognitiveComplexity`, `NcssCount`, ...) are excluded in
-`config/pmd/ruleset.xml` to let them pass. The upcoming schema and snapshot work
-(`docs/plan/incognito-schema-qualified-names.md`, `incognito-consistent-source-snapshot.md`) has to
-touch nearly every SQL statement in both, so splitting them first makes those changes smaller and
-easier to review.
+`config/pmd/ruleset.xml` to let them pass. The upcoming snapshot work
+(`docs/plan/incognito-consistent-source-snapshot.md`) has to change every source read in both, so
+splitting them first makes that change smaller and easier to review.
 
 This is a refactor: no behaviour change, and the Testcontainers E2Es and benchmark suites are the
 safety net - run them with Docker available, not just the no-Docker subset.

@@ -23,6 +23,15 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Added
+
+- **incognito:** A `schema` setting in `policy.yaml` (`AnonymisationPolicy.Builder.schema`) names
+  the one schema to clone. The source is read from it and the target loaded into it, whatever schema
+  each connection would use by default. `run` stops before writing anything if the target has no
+  schema of that name. Without the setting, each connection's current schema is used, as before.
+- **effigies:** `discover` and `scaffold` accept `--schema <name>`, and `scaffold` writes the schema
+  it read into the draft policy.
+
 ### Changed
 
 - The README, quickstart, `help` text, error messages, DPIA report and `identigon-policy-author`
@@ -57,7 +66,7 @@ restating them here too would be the same fact in two places.
   jars, a `LICENCE` inside every jar, the same POM developer identity (`identigon`), and PGP signing
   when `SIGNING_KEY` is set. `effigies` previously published no sources or javadoc jar, its thin jar
   carried no `LICENCE`, and only `alterego` was signed (see
-  `docs/adr/0037-publish-effigies-sources-and-javadoc-jars.md`).
+  `docs/decisions/0037-publish-effigies-sources-and-javadoc-jars.md`).
 - **alterego:** HMAC derivation no longer looks up a fresh `Mac` through `Mac.getInstance` for every
   call, and a randomness stream keys its `Mac` once instead of once per 32-byte block - about 28%
   faster for `fullName()` in a local microbenchmark. Outputs are byte-identical (the frozen vectors
@@ -72,6 +81,15 @@ restating them here too would be the same fact in two places.
 
 ### Fixed
 
+- **incognito:** Tables in other schemas are no longer left out silently. They still cannot be
+  cloned in the same run, but `discover`, `scaffold`, `validate`, `run` and the DPIA report now name
+  them.
+- **incognito:** When the target user is not a superuser, loading tables with cyclic foreign keys no
+  longer drops and recreates the foreign keys of same-named tables in other schemas.
+- **incognito:** A foreign key to a table in another schema is no longer matched to a table of the
+  same name in the schema being cloned. A policy that would give such a column a new value is now
+  refused, because the value would point at nothing. The real key can be kept or the column emptied,
+  and a kept key is checked against the target.
 - **incognito:** A table or column whose name is mixed-case (`"Customer"`), a reserved word
   (`order`) or contains a space or punctuation can now be cloned. Previously the run failed before
   loading any rows, because most of its SQL used the name unquoted.
@@ -127,16 +145,16 @@ restating them here too would be the same fact in two places.
   `alterego_city`) failed to parse, and PostgreSQL targets fell back to the generic dialect handler.
   PMD's `UseLocaleWithCaseConversions` rule is now enforced to keep it that way.
 - `release.yml`'s "Publish to GitHub Packages" step now tolerates the publish-ordering race
-  `docs/adr/0028-publish-effigies-runnable-jar.md`'s Consequences already named as a known risk (and
-  which actually happened for v3.2.0): if `main.yml`'s own run for the version-bump commit wins the
-  race and publishes the release coordinate itself, this step now confirms all three modules' jars
-  are genuinely present at that version before treating the resulting `409 Conflict` as a real
-  failure, instead of always hard-failing the release.
-- Prettier's Markdown adoption (`docs/adr/0036-...`) never actually wrapped prose: with no
-  `.prettierrc.json`, Prettier's own default (`proseWrap: "preserve"`) meant the pinned pre-commit
-  hook only ever reformatted emphasis markers and table padding, silently never touching a line
-  longer than 100 columns - confirmed empirically (an unwrapped test line survived the exact pinned
-  command untouched with no config present), caught by comparing against `identigon.github.io`'s own
+  `docs/decisions/0028-publish-effigies-runnable-jar.md`'s Consequences already named as a known
+  risk (and which actually happened for v3.2.0): if `main.yml`'s own run for the version-bump commit
+  wins the race and publishes the release coordinate itself, this step now confirms all three
+  modules' jars are genuinely present at that version before treating the resulting `409 Conflict`
+  as a real failure, instead of always hard-failing the release.
+- Prettier's Markdown adoption (ADR-0036) never actually wrapped prose: with no `.prettierrc.json`,
+  Prettier's own default (`proseWrap: "preserve"`) meant the pinned pre-commit hook only ever
+  reformatted emphasis markers and table padding, silently never touching a line longer than 100
+  columns - confirmed empirically (an unwrapped test line survived the exact pinned command
+  untouched with no config present), caught by comparing against `identigon.github.io`'s own
   `.prettierrc.json`, which had this correctly configured from the start. Added `.prettierrc.json`
   (`proseWrap: "always"`, `printWidth: 100` matching `MD013`'s own `line_length`,
   `embeddedLanguageFormatting: "off"`, mirroring the sibling repo); the pre-commit hook's

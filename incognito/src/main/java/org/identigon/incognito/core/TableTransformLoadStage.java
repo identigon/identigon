@@ -74,6 +74,8 @@ public final class TableTransformLoadStage implements PipelineStage {
           "SchemaDiscoveryStage must run before TableTransformLoadStage");
     }
 
+    requireTargetSchema(context);
+
     // Marks that loading genuinely began, for IncognitoCleanUpHandler: a failure any earlier
     // than this (schema discovery, the non-empty-target guard) never wrote or dropped anything,
     // so compensation has nothing to undo - and, critically, nothing pre-existing in the target
@@ -106,8 +108,9 @@ public final class TableTransformLoadStage implements PipelineStage {
     List<org.identigon.incognito.engine.DialectHandler.DroppedForeignKey> droppedForeignKeys =
         List.of();
     if (!plan.cyclicTablesToUpdatePass2().isEmpty()) {
-      try (Connection probe = context.target().getConnection()) {
-        org.identigon.incognito.engine.DialectHandler dialect = getDialectHandler(probe);
+      try (SchemaConnection target = SchemaConnection.target(context)) {
+        Connection probe = target.connection();
+        org.identigon.incognito.engine.DialectHandler dialect = target.dialect();
         if (!dialect.canDeferCyclicForeignKeys(probe)) {
           java.util.Set<String> cyclicParents =
               new java.util.HashSet<>(plan.cyclicTablesToUpdatePass2());
@@ -176,8 +179,8 @@ public final class TableTransformLoadStage implements PipelineStage {
     // Owner-mode degraded path: the clone is now consistent, so recreate the FK constraints that
     // were dropped for the cyclic load (SPEC §9).
     if (!droppedForeignKeys.isEmpty()) {
-      try (Connection conn = context.target().getConnection()) {
-        getDialectHandler(conn).recreateForeignKeys(conn, droppedForeignKeys);
+      try (SchemaConnection target = SchemaConnection.target(context)) {
+        target.dialect().recreateForeignKeys(target.connection(), droppedForeignKeys);
         context.attributes().remove("incognito.droppedForeignKeys");
       } catch (SQLException e) {
         throw new IncognitoException.ConstraintException(
@@ -197,6 +200,19 @@ public final class TableTransformLoadStage implements PipelineStage {
             + " rows across "
             + plan.sequentialTableOrder().size()
             + " tables");
+  }
+
+  /** Fails before anything is written if the policy names a schema the target does not have. */
+  private static void requireTargetSchema(PipelineContext context) {
+    String schema = context.policy().schema();
+    if (schema == null) {
+      return;
+    }
+    try (Connection conn = context.target().getConnection()) {
+      SchemaInspector.requireSchema(conn, schema, "target");
+    } catch (SQLException e) {
+      throw new IncognitoException.SchemaException("Failed to list the target's schemas", e);
+    }
   }
 
   private long processTable(
@@ -250,8 +266,6 @@ public final class TableTransformLoadStage implements PipelineStage {
         !tableMeta.primaryKeyColumns().isEmpty()
             && tableMeta.identityColumns().contains(tableMeta.primaryKeyColumns().getFirst());
 
-    String selectSql = SourceRow.selectSql(tableName, columnsToProcess);
-
     // Primary-key columns (single or composite). A composite PK is translated as one
     // CompositeKey -> CompositeKey mapping per row, never as per-column entries (SPEC §5.2).
     List<String> pkCols = tableMeta.primaryKeyColumns();
@@ -260,19 +274,21 @@ public final class TableTransformLoadStage implements PipelineStage {
     AtomicLong surrogateCounter = new AtomicLong(1);
     long rowCount;
 
-    try (Connection sourceConn = context.source().getConnection();
-        Connection targetConn = context.target().getConnection()) {
-
+    try (SchemaConnection source = SchemaConnection.source(context);
+        SchemaConnection target = SchemaConnection.target(context)) {
+      Connection sourceConn = source.connection();
+      Connection targetConn = target.connection();
       sourceConn.setAutoCommit(false);
       targetConn.setAutoCommit(false);
 
-      org.identigon.incognito.engine.DialectHandler dialect = getDialectHandler(targetConn);
+      org.identigon.incognito.engine.DialectHandler dialect = target.dialect();
       String pkColumn =
           tableMeta.primaryKeyColumns().isEmpty() ? null : tableMeta.primaryKeyColumns().getFirst();
 
       try (Statement stmt = sourceConn.createStatement()) {
         stmt.setFetchSize(FETCH_SIZE);
-        try (ResultSet rs = stmt.executeQuery(selectSql);
+        try (ResultSet rs =
+                stmt.executeQuery(SourceRow.selectSql(source, tableName, columnsToProcess));
             BulkDatabaseLoadStage loader =
                 new BulkDatabaseLoadStage(
                     dialect, targetConn, tableName, columnsToProcess, hasIdentityPk, pkColumn)) {
@@ -1124,15 +1140,6 @@ public final class TableTransformLoadStage implements PipelineStage {
       }
     }
     return true;
-  }
-
-  private org.identigon.incognito.engine.DialectHandler getDialectHandler(Connection conn)
-      throws SQLException {
-    String dbName = conn.getMetaData().getDatabaseProductName();
-    if (dbName != null && dbName.toLowerCase(java.util.Locale.ROOT).contains("postgresql")) {
-      return new org.identigon.incognito.engine.PostgresDialectHandler();
-    }
-    return new org.identigon.incognito.engine.GenericDialectHandler();
   }
 
   /**

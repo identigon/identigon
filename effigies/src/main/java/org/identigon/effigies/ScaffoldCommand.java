@@ -24,7 +24,8 @@ import org.identigon.incognito.engine.SchemaInspector;
 
 class ScaffoldCommand {
   private static final String USAGE =
-      "Usage: scaffold --source-url <url> --source-user <user> [--out <file>] [--force]";
+      "Usage: scaffold --source-url <url> --source-user <user> [--schema <name>] [--out <file>]"
+          + " [--force]";
 
   static int execute(String[] args, PrintStream out, PrintStream err) {
     if (CliArgs.hasHelpFlag(args)) {
@@ -35,7 +36,10 @@ class ScaffoldCommand {
     CliArgs.Parsed parsed;
     try {
       parsed =
-          CliArgs.parse(args, Set.of("--source-url", "--source-user", "--out"), Set.of("--force"));
+          CliArgs.parse(
+              args,
+              Set.of("--source-url", "--source-user", "--schema", "--out"),
+              Set.of("--force"));
     } catch (CliArgs.UsageException e) {
       err.println("Error: " + e.getMessage());
       err.println(USAGE);
@@ -56,16 +60,28 @@ class ScaffoldCommand {
       return EffigiesCli.EXIT_USAGE;
     }
 
-    return run(new SimpleDataSource(url, user, password), new File(outFile), force, out, err);
+    return run(
+        new SimpleDataSource(url, user, password),
+        parsed.value("--schema").orElse(null),
+        new File(outFile),
+        force,
+        out,
+        err);
   }
 
   /**
    * The testable core: given an already-resolved {@link DataSource} and output file, inspects the
    * schema and writes the scaffold. Split out from {@link #execute} so tests can exercise it
-   * directly against a real database without needing to fake environment variables.
+   * directly against a real database without needing to fake environment variables. {@code schema}
+   * is {@code null} for the connection's current schema.
    */
   static int run(
-      DataSource dataSource, File file, boolean force, PrintStream out, PrintStream err) {
+      DataSource dataSource,
+      String schema,
+      File file,
+      boolean force,
+      PrintStream out,
+      PrintStream err) {
     if (file.exists() && !force) {
       err.println("Error: output file already exists: " + file + " (use --force to overwrite)");
       return 1;
@@ -73,8 +89,9 @@ class ScaffoldCommand {
 
     SchemaInspector inspector = new SchemaInspector();
     try {
-      List<SchemaInspector.TableMetadata> tables = inspector.inspect(dataSource);
-      Summary summary = writeScaffold(file, tables);
+      SchemaInspector.Discovery discovery = inspector.discover(dataSource, schema);
+      List<SchemaInspector.TableMetadata> tables = discovery.tables();
+      Summary summary = writeScaffold(file, discovery.schema(), tables);
       out.println("Draft policy written to " + file);
       out.println(
           "  "
@@ -86,6 +103,13 @@ class ScaffoldCommand {
               + " with a suggested role to check, "
               + (summary.columns() - summary.suggested())
               + " with no suggestion.");
+      discovery
+          .otherTables()
+          .ifPresent(others ->
+              out.println(
+                  "Warning: not included, because they are in other schemas: "
+                      + others
+                      + ". Use --schema <name> to choose a schema."));
       out.println();
       out.println(
           "Next: open the file and give every column a role. The notes at its top explain them.");
@@ -104,7 +128,7 @@ class ScaffoldCommand {
   /** How many columns a draft lists, and how many of those carry a suggested role. */
   record Summary(int columns, int suggested) {}
 
-  static Summary writeScaffold(File file, List<SchemaInspector.TableMetadata> tables)
+  static Summary writeScaffold(File file, String schema, List<SchemaInspector.TableMetadata> tables)
       throws IOException {
     // Explicit UTF-8, not the platform-default charset a bare FileWriter would use -- a schema
     // with non-ASCII table/column names must round-trip correctly regardless of the OS this
@@ -118,6 +142,11 @@ class ScaffoldCommand {
       int columns = 0;
       int suggested = 0;
       writer.write(PolicyGuide.header());
+      if (schema != null) {
+        writer.write(
+            "\n# The one schema to copy. The target database needs a schema of the same name.\n");
+        writer.write("schema: " + yamlName(schema) + "\n");
+      }
       writer.write("\ntables:\n");
       for (SchemaInspector.TableMetadata table : tables) {
         writer.write("  " + yamlName(table.tableName()) + ":\n");
@@ -132,8 +161,17 @@ class ScaffoldCommand {
                   + ":            # "
                   + ColumnMetadataFormatter.format(table, col)
                   + "\n");
-          List<Setting> settings = suggest(table, col, tablesByName);
           columns++;
+          var external = table.foreignKeyToOtherSchema(col);
+          if (external.isPresent()) {
+            writer.write(
+                "        role: # needs your decision: a foreign key into schema "
+                    + yamlName(external.get().parentSchema())
+                    + ", which is not copied. PAYLOAD keeps the real key, SENSITIVE can"
+                    + " empty it\n");
+            continue;
+          }
+          List<Setting> settings = suggest(table, col, tablesByName);
           if (settings.isEmpty()) {
             writer.write(
                 "        role: # needs your decision: DIRECT_ID | QUASI_ID | SENSITIVE | PAYLOAD"

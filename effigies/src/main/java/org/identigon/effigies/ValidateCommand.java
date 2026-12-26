@@ -72,7 +72,9 @@ class ValidateCommand {
     try {
       AnonymisationPolicy policy =
           new YamlPolicyParser(warning -> out.println("Warning: " + warning)).parse(policyPath);
-      List<SchemaInspector.TableMetadata> tables = new SchemaInspector().inspect(sourceDs);
+      SchemaInspector.Discovery discovery =
+          new SchemaInspector().discover(sourceDs, policy.schema());
+      List<SchemaInspector.TableMetadata> tables = discovery.tables();
       // Return value is per-table auto-infer suggestions, always empty on success (SPEC §7.2:
       // an unclassified column always fails closed) - nothing to do with it here but let the
       // ConfigException through on failure.
@@ -101,6 +103,9 @@ class ValidateCommand {
         out.println(
             "Warning: in the policy but not in the source schema: " + String.join(", ", notFound));
       }
+      discovery
+          .otherTables()
+          .ifPresent(others -> out.println(SchemaDiscoveryStage.OTHER_SCHEMAS_WARNING + others));
       return 0;
     } catch (IncognitoException.ConfigException e) {
       err.println("Error: " + e.getMessage() + CliErrors.causesOnly(e));

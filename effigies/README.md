@@ -68,6 +68,9 @@ java -jar effigies/build/libs/identigon.jar discover --source-url "jdbc:postgres
 java -jar effigies/build/libs/identigon.jar scaffold --source-url "jdbc:postgresql://..." --source-user "admin" --out ./policy.draft.yaml
 ```
 
+Both commands read one schema: the connection's current one, usually `public`, unless you add
+`--schema <name>`. They list the tables they found in other schemas.
+
 ### 2. Interactive Policy Authoring (The Agent Skill)
 
 Effigies ships with a built-in Agent Skill for AI assistants (Claude, Antigravity, Copilot, etc.)

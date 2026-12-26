@@ -1,6 +1,5 @@
 package org.identigon.incognito.core;
 
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -212,7 +211,7 @@ public final class VerificationStage implements PipelineStage {
     // here, rather than being counted as verified merely by the absence of a failure.
     java.util.Set<String> fictionalityVerifiedColumns = new java.util.HashSet<>();
 
-    try (Connection targetConn = context.target().getConnection()) {
+    try (SchemaConnection targetConn = SchemaConnection.target(context)) {
       // 1. Verify referential integrity on the target.
       for (String tableName : plan.sequentialTableOrder()) {
         SchemaInspector.TableMetadata meta = metadataByName.get(tableName);
@@ -223,55 +222,29 @@ public final class VerificationStage implements PipelineStage {
         // Check each FK constraint as a whole tuple - so a composite FK is verified across all
         // its columns, not one column at a time (SPEC §5.2).
         for (SchemaInspector.ForeignKeyConstraint fk : meta.foreignKeyConstraints()) {
-          String parentTable = fk.parentTable();
-          if (metadataByName.get(parentTable) == null) {
-            continue;
+          if (metadataByName.get(fk.parentTable()) != null) {
+            verifyForeignKey(
+                targetConn,
+                tableName,
+                targetConn.schema(),
+                fk.parentTable(),
+                fk,
+                failures,
+                failedTables);
           }
-
-          StringBuilder join = new StringBuilder(32);
-          StringBuilder notNull = new StringBuilder(32);
-          for (int i = 0; i < fk.childColumns().size(); i++) {
-            if (i > 0) {
-              join.append(" AND ");
-              notNull.append(" AND ");
-            }
-            join.append("p.")
-                .append(SqlIdentifiers.quote(fk.parentColumns().get(i)))
-                .append(" = c.")
-                .append(SqlIdentifiers.quote(fk.childColumns().get(i)));
-            notNull
-                .append("c.")
-                .append(SqlIdentifiers.quote(fk.childColumns().get(i)))
-                .append(" IS NOT NULL");
-          }
-
-          String checkSql =
-              "SELECT COUNT(*) FROM "
-                  + SqlIdentifiers.quote(tableName)
-                  + " c "
-                  + "WHERE ("
-                  + notNull
-                  + ") "
-                  + "AND NOT EXISTS (SELECT 1 FROM "
-                  + SqlIdentifiers.quote(parentTable)
-                  + " p WHERE "
-                  + join
-                  + ")";
-
-          try (Statement stmt = targetConn.createStatement();
-              ResultSet rs = stmt.executeQuery(checkSql)) {
-            if (rs.next() && rs.getLong(1) > 0) {
-              failures.add(
-                  "Dangling FK: "
-                      + tableName
-                      + "."
-                      + fk.childColumns()
-                      + " has "
-                      + rs.getLong(1)
-                      + " orphaned references to "
-                      + parentTable);
-              failedTables.add(tableName);
-            }
+        }
+        // A real key kept in a foreign key to another schema (SPEC §7.2) is only right if the
+        // target already has that row.
+        if (policy.table(tableName).isPresent()) {
+          for (SchemaInspector.ForeignKeyToOtherSchema fk : meta.foreignKeysToOtherSchemas()) {
+            verifyForeignKey(
+                targetConn,
+                tableName,
+                fk.parentSchema(),
+                fk.parentSchema() + "." + fk.constraint().parentTable(),
+                fk.constraint(),
+                failures,
+                failedTables);
           }
         }
       }
@@ -345,7 +318,7 @@ public final class VerificationStage implements PipelineStage {
     DistinguishingLint lintMode = policy.distinguishingLint();
     if (lintMode != DistinguishingLint.OFF) {
       int threshold = policy.maxCategoricalCardinality();
-      try (Connection sourceConn = context.source().getConnection()) {
+      try (SchemaConnection sourceConn = SchemaConnection.source(context)) {
         for (String tableName : plan.sequentialTableOrder()) {
           Optional<TablePolicy> tablePolicyOpt = policy.table(tableName);
           if (tablePolicyOpt.isEmpty()) {
@@ -407,8 +380,8 @@ public final class VerificationStage implements PipelineStage {
     //                          crosses month boundaries, so monthly buckets are not preserved and
     //                          would raise spurious drift warnings; the yearly bucket barely leaks.
     //    SYNTHESISE          -> distribution not preserved; skip.
-    try (Connection sourceConn = context.source().getConnection();
-        Connection targetConn2 = context.target().getConnection()) {
+    try (SchemaConnection sourceConn = SchemaConnection.source(context);
+        SchemaConnection targetConn2 = SchemaConnection.target(context)) {
       for (String tableName : plan.sequentialTableOrder()) {
         Optional<TablePolicy> tablePolicyOpt = policy.table(tableName);
         if (tablePolicyOpt.isEmpty()) {
@@ -505,8 +478,8 @@ public final class VerificationStage implements PipelineStage {
 
     // 5. Source-value survival check for DIRECT_ID columns: verify that no real source value
     //    survives in the target (a sanity net - if fabrication worked, the intersection is empty).
-    try (Connection sourceConn = context.source().getConnection();
-        Connection targetConn3 = context.target().getConnection()) {
+    try (SchemaConnection sourceConn = SchemaConnection.source(context);
+        SchemaConnection targetConn3 = SchemaConnection.target(context)) {
       for (String tableName : plan.sequentialTableOrder()) {
         Optional<TablePolicy> tablePolicyOpt = policy.table(tableName);
         if (tablePolicyOpt.isEmpty()) {
@@ -561,7 +534,7 @@ public final class VerificationStage implements PipelineStage {
     if (policy.structuralUniqueness()
         == org.identigon.incognito.api.StructuralUniquenessMode.REPORT) {
       int rarenessK = policy.structuralRarenessK();
-      try (Connection sourceConn = context.source().getConnection()) {
+      try (SchemaConnection sourceConn = SchemaConnection.source(context)) {
         for (String parentTableName : plan.sequentialTableOrder()) {
           if (policy.table(parentTableName).isEmpty()) {
             continue;
@@ -638,6 +611,63 @@ public final class VerificationStage implements PipelineStage {
     return new StageResult("VerificationStage", true, warnings.size(), msg);
   }
 
+  /** Records a failure if any child row's complete foreign key matches no row of the parent. */
+  private void verifyForeignKey(
+      SchemaConnection conn,
+      String tableName,
+      String parentSchema,
+      String parentLabel,
+      SchemaInspector.ForeignKeyConstraint fk,
+      List<String> failures,
+      java.util.Set<String> failedTables)
+      throws SQLException {
+    StringBuilder join = new StringBuilder(32);
+    StringBuilder notNull = new StringBuilder(32);
+    for (int i = 0; i < fk.childColumns().size(); i++) {
+      if (i > 0) {
+        join.append(" AND ");
+        notNull.append(" AND ");
+      }
+      join.append("p.")
+          .append(SqlIdentifiers.quote(fk.parentColumns().get(i)))
+          .append(" = c.")
+          .append(SqlIdentifiers.quote(fk.childColumns().get(i)));
+      notNull
+          .append("c.")
+          .append(SqlIdentifiers.quote(fk.childColumns().get(i)))
+          .append(" IS NOT NULL");
+    }
+
+    String checkSql =
+        "SELECT COUNT(*) FROM "
+            + conn.table(tableName)
+            + " c "
+            + "WHERE ("
+            + notNull
+            + ") "
+            + "AND NOT EXISTS (SELECT 1 FROM "
+            + SqlIdentifiers.quote(parentSchema, fk.parentTable())
+            + " p WHERE "
+            + join
+            + ")";
+
+    try (Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(checkSql)) {
+      if (rs.next() && rs.getLong(1) > 0) {
+        failures.add(
+            "Dangling FK: "
+                + tableName
+                + "."
+                + fk.childColumns()
+                + " has "
+                + rs.getLong(1)
+                + " orphaned references to "
+                + parentLabel);
+        failedTables.add(tableName);
+      }
+    }
+  }
+
   /**
    * Returns the distinct count of a column, using PostgreSQL {@code pg_stats.n_distinct} as a cheap
    * pre-filter where available (SPEC §4.1). If pg_stats reports a value comfortably below the
@@ -649,15 +679,17 @@ public final class VerificationStage implements PipelineStage {
    * the exact count.
    */
   private long countDistinctWithPgStatsPreFilter(
-      Connection conn, String tableName, String columnName, int threshold) throws SQLException {
+      SchemaConnection conn, String tableName, String columnName, int threshold)
+      throws SQLException {
 
     // Try pg_stats first (PostgreSQL only; silently falls through on other databases).
     try (PreparedStatement stmt =
         conn.prepareStatement(
             "SELECT n_distinct FROM pg_stats"
-                + " WHERE schemaname = current_schema() AND tablename = ? AND attname = ?")) {
-      stmt.setString(1, tableName);
-      stmt.setString(2, columnName);
+                + " WHERE schemaname = ? AND tablename = ? AND attname = ?")) {
+      stmt.setString(1, conn.schema());
+      stmt.setString(2, tableName);
+      stmt.setString(3, columnName);
       try (ResultSet rs = stmt.executeQuery()) {
         if (rs.next()) {
           float nDistinct = rs.getFloat(1);
@@ -687,14 +719,14 @@ public final class VerificationStage implements PipelineStage {
                 "SELECT COUNT(DISTINCT "
                     + SqlIdentifiers.quote(columnName)
                     + ") FROM "
-                    + SqlIdentifiers.quote(tableName))) {
+                    + conn.table(tableName))) {
       rs.next();
       return rs.getLong(1);
     }
   }
 
   private void verifyEmailFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -709,7 +741,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -734,7 +766,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyPostcodeFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -749,7 +781,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -774,7 +806,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyDomainFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -783,7 +815,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -810,7 +842,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyUrlFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -819,7 +851,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -846,7 +878,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyPhoneFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -864,7 +896,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -889,7 +921,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyNinoFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -898,7 +930,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -925,7 +957,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyNhsNumberFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -934,7 +966,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -961,7 +993,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyPassportNumberFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -970,7 +1002,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -997,7 +1029,7 @@ public final class VerificationStage implements PipelineStage {
   }
 
   private void verifyDrivingLicenceNumberFictionality(
-      Connection conn,
+      SchemaConnection conn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -1006,7 +1038,7 @@ public final class VerificationStage implements PipelineStage {
 
     String sql =
         "SELECT COUNT(*) FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IS NOT NULL"
@@ -1036,15 +1068,15 @@ public final class VerificationStage implements PipelineStage {
    * Queries per-period bucket counts for a date column, returning a map of period-label ->
    * row-count.
    */
-  private Map<String, Long> queryBucketCounts(Connection conn, String tableName, String truncExpr)
-      throws SQLException {
+  private Map<String, Long> queryBucketCounts(
+      SchemaConnection conn, String tableName, String truncExpr) throws SQLException {
     Map<String, Long> buckets = new LinkedHashMap<>();
     // A subquery, so that a source column that is itself named "period" cannot win over the label.
     String sql =
         "SELECT period, COUNT(*) AS cnt FROM (SELECT "
             + truncExpr
             + " AS period FROM "
-            + SqlIdentifiers.quote(tableName)
+            + conn.table(tableName)
             + " WHERE "
             + truncExpr
             + " IS NOT NULL) periods GROUP BY period ORDER BY period";
@@ -1065,8 +1097,8 @@ public final class VerificationStage implements PipelineStage {
    * only a warning - so this net never fails a healthy run over a low-cardinality identifier.
    */
   private void verifySurvival(
-      Connection sourceConn,
-      Connection targetConn,
+      SchemaConnection sourceConn,
+      SchemaConnection targetConn,
       String tableName,
       String columnName,
       List<String> failures,
@@ -1082,7 +1114,7 @@ public final class VerificationStage implements PipelineStage {
                 "SELECT DISTINCT "
                     + SqlIdentifiers.quote(columnName)
                     + " FROM "
-                    + SqlIdentifiers.quote(tableName)
+                    + sourceConn.table(tableName)
                     + " WHERE "
                     + SqlIdentifiers.quote(columnName)
                     + " IS NOT NULL LIMIT 1000")) {
@@ -1107,7 +1139,7 @@ public final class VerificationStage implements PipelineStage {
         "SELECT COUNT(DISTINCT "
             + SqlIdentifiers.quote(columnName)
             + ") FROM "
-            + SqlIdentifiers.quote(tableName)
+            + targetConn.table(tableName)
             + " WHERE "
             + SqlIdentifiers.quote(columnName)
             + " IN ("
@@ -1167,7 +1199,7 @@ public final class VerificationStage implements PipelineStage {
    */
   private org.identigon.incognito.api.AnonymisationReport.StructuralUniquenessFinding
       computeStructuralFinding(
-          Connection sourceConn,
+          SchemaConnection sourceConn,
           String parentTable,
           String childTable,
           SchemaInspector.ForeignKeyConstraint fk,
@@ -1184,7 +1216,7 @@ public final class VerificationStage implements PipelineStage {
     String sql =
         "SELECT c, COUNT(*) AS parents FROM ("
             + "SELECT COUNT(*) AS c FROM "
-            + SqlIdentifiers.quote(childTable)
+            + sourceConn.table(childTable)
             + " WHERE "
             + notNull
             + " GROUP BY "

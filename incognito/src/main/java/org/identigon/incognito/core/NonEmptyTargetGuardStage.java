@@ -1,6 +1,5 @@
 package org.identigon.incognito.core;
 
-import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -11,7 +10,6 @@ import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
 import org.identigon.incognito.engine.SchemaInspector;
-import org.identigon.incognito.engine.SqlIdentifiers;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.TablePolicy;
 
@@ -53,7 +51,7 @@ public final class NonEmptyTargetGuardStage implements PipelineStage {
     AnonymisationPolicy policy = context.policy();
 
     List<String> nonEmpty = new ArrayList<>();
-    try (Connection targetConn = context.target().getConnection()) {
+    try (SchemaConnection targetConn = SchemaConnection.target(context)) {
       for (SchemaInspector.TableMetadata table : metadata) {
         Optional<TablePolicy> tablePolicyOpt = policy.table(table.tableName());
         if (tablePolicyOpt.isEmpty()) {
@@ -62,8 +60,7 @@ public final class NonEmptyTargetGuardStage implements PipelineStage {
 
         try (Statement stmt = targetConn.createStatement();
             ResultSet rs =
-                stmt.executeQuery(
-                    "SELECT COUNT(*) FROM " + SqlIdentifiers.quote(table.tableName()))) {
+                stmt.executeQuery("SELECT COUNT(*) FROM " + targetConn.table(table.tableName()))) {
           if (rs.next() && rs.getLong(1) > 0) {
             nonEmpty.add("'" + table.tableName() + "' has " + rs.getLong(1) + " row(s)");
           }

@@ -28,6 +28,13 @@ final class ColumnMetadataFormatter {
     if (table.foreignKeys().containsKey(col)) {
       md.append(", fk -> ").append(table.foreignKeys().get(col));
     }
+    table
+        .foreignKeyToOtherSchema(col)
+        .ifPresent(fk ->
+            md.append(", fk -> ")
+                .append(fk.parentSchema())
+                .append('.')
+                .append(fk.constraint().parentTable()));
     return md.toString();
   }
 }

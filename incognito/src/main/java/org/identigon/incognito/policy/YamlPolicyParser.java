@@ -41,7 +41,8 @@ public class YamlPolicyParser {
           "structuralUniqueness",
           "structuralRarenessK",
           "tables",
-          "saltMode");
+          "saltMode",
+          "schema");
 
   // Keys tolerated for back-compat, meaningless today but never rejected - the deliberate
   // exception to the rule above. Extend this set when a key retires; never remove an entry once
@@ -154,6 +155,7 @@ public class YamlPolicyParser {
     root.constant(
         "structuralUniqueness", StructuralUniquenessMode.values(), builder::structuralUniqueness);
     root.constant("saltMode", SaltMode.values(), builder::saltMode);
+    root.name("schema", builder::schema);
 
     Node tables = root.child("tables", "'tables'");
     for (Map.Entry<?, ?> tableEntry : tables.entries()) {
@@ -343,6 +345,16 @@ public class YamlPolicyParser {
       Object raw = values.get(key);
       if (raw != null) {
         setter.accept(String.valueOf(raw));
+      }
+    }
+
+    /** Reads a database name, which YAML must have read as text (see requireStringName). */
+    void name(String key, Consumer<String> setter) {
+      Object raw = values.get(key);
+      if (raw instanceof String name) {
+        setter.accept(name);
+      } else if (raw != null) {
+        reject(key, raw, "a name, in quotes if YAML would read it as something else");
       }
     }
 

@@ -71,6 +71,10 @@ deliberately does not cover.
   clean-up and the non-empty-target guard - runs over mixed-case, reserved-word, spaced and quoted
   names, and columns that differ only in case. On PostgreSQL it runs as a superuser and as a plain
   table owner; a no-Docker H2 variant covers a database that folds unquoted names the other way.
+- **Multiple schemas:** the whole pipeline runs against databases that also hold a decoy schema with
+  the same table names, foreign keys and rows of its own. The decoy must come through unchanged, on
+  success and on failure, as a superuser and as a plain table owner, whichever schema comes first in
+  `search_path`.
 - **Benchmark suites:** real schemas from `src/test/resources/benchmarks/` - PetClinic, Pagila,
   Northwind, Employees, and Chinook - each exercising a distinct shape (composite PKs, self-ref
   cycles, opaque types, temporal HR data) not covered by the standalone Testcontainers tests alone.
@@ -85,6 +89,8 @@ deliberately does not cover.
 - CLI commands (`discover`, `scaffold`, `validate`, `run`) are split into a directly-testable core
   so behaviour can be exercised without faking environment variables; each has its own unit test
   (`DiscoverCommandTest`, `ScaffoldCommandTest`, `ValidateCommandTest`, `RunCommandTest`).
+- `MultipleSchemasTest` takes one policy from `scaffold` through `validate` to `run`, over a schema,
+  table and column whose names need quoting.
 - `PolicyInferrer`'s naming-heuristic suggestions and `SimpleDataSource`'s connection handling each
   have their own unit test. No Testcontainers here - effigies delegates all engine behaviour to
   `incognito`, which is where that coverage lives.
@@ -107,6 +113,8 @@ deliberately does not cover.
   database engines, parallel execution, free-text redaction, real-time proxying, and any UI. None of
   these are tested because none of them are implemented - see the spec member for the full reasoning
   per item.
+- **Cloning more than one schema in a run** - unimplemented, and tracked in root
+  `docs/plan/README.md`. That other schemas are reported and left alone is tested.
 - **Composite PK + cyclic FK on the same table** (each supported alone) - fails closed with a clear
   message rather than corrupting data, but the combination itself has no passing test, because it
   has no implementation yet. Tracked in root `docs/plan/README.md`

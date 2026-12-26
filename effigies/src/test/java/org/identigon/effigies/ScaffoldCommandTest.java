@@ -69,6 +69,7 @@ class ScaffoldCommandTest {
     int code =
         ScaffoldCommand.run(
             new SimpleDataSource("jdbc:no-such-dialect://nowhere", "u", "p"),
+            null,
             file,
             false,
             new PrintStream(out, true, StandardCharsets.UTF_8),
@@ -99,6 +100,7 @@ class ScaffoldCommandTest {
     int code =
         ScaffoldCommand.run(
             new SimpleDataSource(url, "sa", ""),
+            null,
             file,
             true,
             new PrintStream(out, true, StandardCharsets.UTF_8),
@@ -141,7 +143,7 @@ class ScaffoldCommandTest {
             Map.of("id", Types.INTEGER, "user_id", Types.INTEGER),
             List.of());
 
-    ScaffoldCommand.writeScaffold(file, List.of(t1, t2));
+    ScaffoldCommand.writeScaffold(file, null, List.of(t1, t2));
 
     String content = Files.readString(file.toPath());
 
@@ -180,7 +182,7 @@ class ScaffoldCommandTest {
             List.of());
     File file = new File(tempDir, "policy.scaffold.yaml");
 
-    ScaffoldCommand.writeScaffold(file, List.of(table));
+    ScaffoldCommand.writeScaffold(file, null, List.of(table));
     AnonymisationPolicy policy = new YamlPolicyParser().parse(file.toPath());
 
     assertEquals(
@@ -230,7 +232,7 @@ class ScaffoldCommandTest {
   private static String scaffold(File dir, SchemaInspector.TableMetadata... tables)
       throws Exception {
     File file = new File(dir, "policy.scaffold.yaml");
-    ScaffoldCommand.writeScaffold(file, List.of(tables));
+    ScaffoldCommand.writeScaffold(file, null, List.of(tables));
     return Files.readString(file.toPath());
   }
 

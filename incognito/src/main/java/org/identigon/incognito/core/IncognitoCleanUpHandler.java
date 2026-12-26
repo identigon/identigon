@@ -6,14 +6,10 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.engine.DialectHandler;
-import org.identigon.incognito.engine.GenericDialectHandler;
-import org.identigon.incognito.engine.PostgresDialectHandler;
 import org.identigon.incognito.engine.SchemaInspector;
-import org.identigon.incognito.engine.SqlIdentifiers;
 import org.identigon.incognito.engine.TableDependencyGraph;
 
 /**
@@ -95,8 +91,9 @@ public final class IncognitoCleanUpHandler {
                       SchemaInspector.TableMetadata::tableName, m -> m));
     }
 
-    try (Connection targetConn = context.target().getConnection()) {
-      DialectHandler dialect = getDialectHandler(targetConn);
+    try (SchemaConnection target = SchemaConnection.target(context)) {
+      Connection targetConn = target.connection();
+      DialectHandler dialect = target.dialect();
 
       // Clean up in reverse topological order (children before parents).
       List<String> tables = new ArrayList<>(plan.sequentialTableOrder());
@@ -106,7 +103,7 @@ public final class IncognitoCleanUpHandler {
         // 1. Truncate partially loaded data
         try (Statement stmt = targetConn.createStatement()) {
           // Truncate to wipe out partially loaded data
-          stmt.execute("DELETE FROM " + SqlIdentifiers.quote(tableName));
+          stmt.execute("DELETE FROM " + target.table(tableName));
         } catch (SQLException e) {
           warnCompensation("truncate partially loaded data", tableName, e);
         }
@@ -149,13 +146,5 @@ public final class IncognitoCleanUpHandler {
               + "performed",
           e.getSQLState());
     }
-  }
-
-  private static DialectHandler getDialectHandler(Connection conn) throws SQLException {
-    String dbName = conn.getMetaData().getDatabaseProductName();
-    if (dbName != null && dbName.toLowerCase(Locale.ROOT).contains("postgresql")) {
-      return new PostgresDialectHandler();
-    }
-    return new GenericDialectHandler();
   }
 }

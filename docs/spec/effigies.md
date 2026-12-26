@@ -61,7 +61,8 @@ default policy file.
   the source's catalog; reads no row data. Reported column types are JDBC's own names
   (`java.sql.JDBCType`), not necessarily the database's own - e.g. PostgreSQL's `BOOLEAN` reports as
   `BIT`, and `TEXT` as `VARCHAR` - still a reliable input for choosing a strategy, just not
-  identical to what the DDL says.
+  identical to what the DDL says. Describes one schema: the one given by `--schema`, or the
+  connection's current one. Names the tables found in other schemas.
 - **`scaffold`** - emit a starter `policy.yaml`: every discovered column listed, discovered metadata
   as comments (including the same JDBC type names `discover` reports), **every column left
   unclassified** (fail-closed). A draft, not a runnable config. The file opens with what to do next
@@ -72,8 +73,10 @@ default policy file.
   success `scaffold` prints how many columns have a suggestion, how many do not, and the `validate`
   command to run next. Every table and column name loads back as exactly its own text: a name YAML
   would otherwise read as a boolean, number or null (`on`, `yes`, `2024`), or could not parse
-  (`a:b`), is written double-quoted. Refuses to overwrite an existing output file unless `--force`
-  is given.
+  (`a:b`), is written double-quoted. Covers one schema, chosen as for `discover`, writes it as the
+  policy's `schema` setting (incognito spec §6), and names the tables found in other schemas. A
+  foreign key into another schema is marked as needing a decision. Refuses to overwrite an existing
+  output file unless `--force` is given.
 - **`validate`** - check a `policy.yaml` against a source schema: the same fail-closed diagnostics
   `run` would raise, without a target connection or any data movement. Requires only source
   connection details (`--source-url`, `--source-user`, `IDENTIGON_SOURCE_PASSWORD`) - cheaper to
@@ -81,7 +84,8 @@ default policy file.
   after a schema migration. On success it reports how many of the discovered tables the policy
   covers, and names every discovered table the policy leaves out (its rows are not copied) and every
   policy table the schema does not have. Neither changes the exit code: leaving a table out is a
-  supported choice. Like `run`, it also warns about deprecated value names (incognito spec §6).
+  supported choice. Like `run`, it also names the tables in other schemas, which are not copied, and
+  warns about deprecated value names (incognito spec §6).
 - **`run`** - execute incognito against a finished `policy.yaml` plus source/target connection
   details, producing the clone and surfacing the DPIA report (JSON / HTML / Markdown). The policy
   declares the salt **mode**; the salt **bytes** for fixed-salt modes come from out-of-band input.

@@ -16,11 +16,11 @@ import org.identigon.incognito.engine.SqlIdentifiers;
 record SourceRow(ResultSet rs, List<String> columns) {
 
   /** Builds the query that reads {@code columns} from {@code tableName}, in that order. */
-  static String selectSql(String tableName, List<String> columns) {
+  static String selectSql(SchemaConnection source, String tableName, List<String> columns) {
     return "SELECT "
         + columns.stream().map(SqlIdentifiers::quote).collect(Collectors.joining(", "))
         + " FROM "
-        + SqlIdentifiers.quote(tableName);
+        + source.table(tableName);
   }
 
   boolean contains(String column) {

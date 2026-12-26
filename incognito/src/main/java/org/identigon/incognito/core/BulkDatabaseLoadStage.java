@@ -186,12 +186,12 @@ public final class BulkDatabaseLoadStage implements AutoCloseable {
           .add(update);
     }
 
-    try (Connection targetConn = context.target().getConnection()) {
+    try (SchemaConnection targetConn = SchemaConnection.target(context)) {
       for (var entry : grouped.entrySet()) {
         UpdateShape shape = entry.getKey();
         String updateSql =
             "UPDATE "
-                + SqlIdentifiers.quote(shape.tableName())
+                + targetConn.table(shape.tableName())
                 + " SET "
                 + SqlIdentifiers.quote(shape.fkColumn())
                 + " = ? WHERE "

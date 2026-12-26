@@ -16,4 +16,16 @@ public final class SqlIdentifiers {
   public static String quote(String identifier) {
     return '"' + identifier.replace("\"", "\"\"") + '"';
   }
+
+  /**
+   * Quotes a table name and qualifies it with its schema, so the connection's {@code search_path}
+   * plays no part in which table it means.
+   *
+   * @param schema the schema name, or {@code null} to leave the table name unqualified
+   * @param tableName the table name, as the catalog reports it
+   * @return the quoted name, e.g. {@code "app"."order"}
+   */
+  public static String quote(String schema, String tableName) {
+    return schema == null ? quote(tableName) : quote(schema) + "." + quote(tableName);
+  }
 }

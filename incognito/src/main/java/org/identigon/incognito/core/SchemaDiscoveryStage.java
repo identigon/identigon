@@ -9,6 +9,7 @@ import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
 import org.identigon.incognito.api.QuasiIdStrategy;
 import org.identigon.incognito.api.RedactionStrategy;
+import org.identigon.incognito.api.SurrogateStrategy;
 import org.identigon.incognito.engine.SchemaInspector;
 import org.identigon.incognito.engine.TableDependencyGraph;
 import org.identigon.incognito.policy.AnonymisationPolicy;
@@ -38,6 +39,10 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    */
   public static final String ATTR_INFER_SUGGESTIONS = "incognito.schema.inferSuggestions";
 
+  /** Starts the line of this stage's result that names the tables in other schemas. */
+  public static final String OTHER_SCHEMAS_WARNING =
+      "Warning: tables in other schemas, which are not copied: ";
+
   private final SchemaInspector schemaInspector;
   private final TableDependencyGraph dependencyGraph;
 
@@ -60,7 +65,9 @@ public final class SchemaDiscoveryStage implements PipelineStage {
   @Override
   public StageResult process(PipelineContext context) throws IncognitoException {
     // 1. Inspect the source database schema.
-    List<SchemaInspector.TableMetadata> metadata = schemaInspector.inspect(context.source());
+    SchemaInspector.Discovery discovery =
+        schemaInspector.discover(context.source(), context.policy().schema());
+    List<SchemaInspector.TableMetadata> metadata = discovery.tables();
 
     // 2. Validate policy against the discovered schema (fail-closed; SPEC §7.2).
     java.util.Map<
@@ -82,8 +89,14 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         metadata.size(),
         "Discovered "
             + metadata.size()
-            + " tables, processing order: "
-            + plan.sequentialTableOrder());
+            + " tables"
+            + (discovery.schema() == null ? "" : " in schema '" + discovery.schema() + "'")
+            + ", processing order: "
+            + plan.sequentialTableOrder()
+            + discovery
+                .otherTables()
+                .map(tables -> "\n" + OTHER_SCHEMAS_WARNING + tables)
+                .orElse(""));
   }
 
   /**
@@ -173,6 +186,12 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         unclassifiedMessages.add("'" + column + "'");
       } else {
         ColumnPolicy colPol = declared.get();
+        Optional<SchemaInspector.ForeignKeyToOtherSchema> external =
+            table.foreignKeyToOtherSchema(column);
+        if (external.isPresent() && replacesValue(colPol)) {
+          failures.add(foreignKeyToOtherSchemaMessage(table, column, external.get()));
+          continue;
+        }
         if (isReserved(colPol.role())) {
           failures.add(
               "column '"
@@ -257,6 +276,38 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + ". Give each one a role: DIRECT_ID, QUASI_ID or SENSITIVE for personal data,"
               + " PAYLOAD to keep the real values, or a key role.");
     }
+  }
+
+  /**
+   * Whether a role writes a value that is neither the real one nor null. In a foreign key to a
+   * table that is not cloned, such a value would point at nothing.
+   */
+  private static boolean replacesValue(ColumnPolicy colPol) {
+    return switch (colPol.role()) {
+      case PAYLOAD -> false;
+      case SENSITIVE ->
+          Boolean.TRUE.equals(colPol.distinguishing())
+              && colPol.redactionStrategy() != RedactionStrategy.CLEAR;
+      case PRIMARY_KEY -> colPol.surrogateStrategy() != SurrogateStrategy.PASSTHROUGH_SURROGATE;
+      default -> !isReserved(colPol.role());
+    };
+  }
+
+  private static String foreignKeyToOtherSchemaMessage(
+      SchemaInspector.TableMetadata table,
+      String column,
+      SchemaInspector.ForeignKeyToOtherSchema fk) {
+    return "column '"
+        + column
+        + "' in table '"
+        + table.tableName()
+        + "' is a foreign key to table '"
+        + fk.constraint().parentTable()
+        + "' in another schema, '"
+        + fk.parentSchema()
+        + "'. Only one schema is copied, so there is no new key to point it at. Use role PAYLOAD to"
+        + " keep the real key, if the target's copy of that table has the same keys, or SENSITIVE"
+        + " with distinguishing: true and redactionStrategy: CLEAR to empty the column.";
   }
 
   /**

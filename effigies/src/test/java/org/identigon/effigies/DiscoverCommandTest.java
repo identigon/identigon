@@ -60,6 +60,7 @@ class DiscoverCommandTest {
     int code =
         DiscoverCommand.run(
             new SimpleDataSource(url, "sa", ""),
+            null,
             new PrintStream(out, true, StandardCharsets.UTF_8),
             new PrintStream(err, true, StandardCharsets.UTF_8));
 
@@ -80,6 +81,7 @@ class DiscoverCommandTest {
     int code =
         DiscoverCommand.run(
             new SimpleDataSource("jdbc:no-such-dialect://nowhere", "u", "p"),
+            null,
             new PrintStream(out, true, StandardCharsets.UTF_8),
             new PrintStream(err, true, StandardCharsets.UTF_8));
 

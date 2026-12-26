@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 import org.identigon.incognito.api.IncognitoPipeline;
 import org.identigon.incognito.api.PipelineResult;
 import org.identigon.incognito.core.DpiaArtefactEmitter;
+import org.identigon.incognito.core.SchemaDiscoveryStage;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.YamlPolicyParser;
 
@@ -186,6 +187,10 @@ class RunCommand {
       out.println("Pipeline completed successfully.");
       out.println("Tables transformed: " + result.tablesProcessed());
       out.println("Rows processed: " + result.totalRowsLoaded());
+      result.report().stageResults().stream()
+          .flatMap(stage -> stage.message().lines())
+          .filter(line -> line.startsWith(SchemaDiscoveryStage.OTHER_SCHEMAS_WARNING))
+          .forEach(out::println);
 
       // The engine's own emitter produces the accountability artefact - salt-mode disclosure,
       // survival/lint/structural findings, illustrative sample rows. Dumping the raw
@@ -207,7 +212,7 @@ class RunCommand {
       out.println(
           "DPIA artefact written to " + dpiaHtml + ", " + dpiaJson + " and " + dpiaMarkdown);
       return 0;
-    } catch (Exception e) {
+    } catch (RuntimeException e) {
       err.println("Error executing pipeline: " + CliErrors.causeChain(e));
       return 1;
     }
