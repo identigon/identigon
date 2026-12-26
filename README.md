@@ -30,6 +30,7 @@ release. It needs Java 25 and a PostgreSQL database.
 
 Run them in that order with `java -jar identigon.jar <command>`, and add `--help` to see a command's
 options. Before `run`, create the target database with the same tables as the source and no rows.
+Each run copies one database schema, usually `public`; `scaffold --schema <name>` chooses another.
 [Getting Started](https://identigon.org/getting-started) is the full walkthrough. Identigon stops,
 rather than guessing, if any column in the policy has no decision.
 
