@@ -25,16 +25,6 @@ the next `validate`/`run`. The property to prove is that no path lets an unclass
 wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
 `docs/plan/incognito-schema-drift-tests.md`.
 
-## Take component names off the site's getting-started path
-
-**Type:** docs - **Importance:** medium - **Effort:** low **Project:** identigon.github.io
-
-The README, quickstart, command output, error messages and DPIA report no longer make a command-line
-user learn `alterego`, `incognito` and `effigies`. Check the site's Getting Started page the same
-way: name one tool, `identigon`, and use the released `identigon.jar`. Once a release includes the
-new generator names (`EMAIL`, not `ALTEREGO_EMAIL`), use them in its examples. Put the
-per-subproject pages (their own entry below) under a section for library users.
-
 ## Write a column-classification guide for policy authors
 
 **Type:** docs - **Importance:** high - **Effort:** medium **Project:** identigon.github.io
@@ -423,7 +413,8 @@ this repo's own CI, then a link added on the site once that exists.
 **Type:** docs - **Importance:** low - **Effort:** medium **Project:** identigon.github.io
 
 `alterego` / `incognito` / `effigies` each get only a one-line feature-grid blurb on the landing
-page today. Worth a page each once there's more to say than that summary.
+page today. Worth a page each once there's more to say than that summary. Put them under a section
+for library users, because command-line users do not need the names.
 
 ## Site search
 
