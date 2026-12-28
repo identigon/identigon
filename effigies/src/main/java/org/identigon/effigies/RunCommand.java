@@ -10,7 +10,6 @@ import javax.sql.DataSource;
 import org.identigon.incognito.api.IncognitoPipeline;
 import org.identigon.incognito.api.PipelineResult;
 import org.identigon.incognito.core.DpiaArtefactEmitter;
-import org.identigon.incognito.core.SchemaDiscoveryStage;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.YamlPolicyParser;
 
@@ -188,8 +187,9 @@ class RunCommand {
       out.println("Tables transformed: " + result.tablesProcessed());
       out.println("Rows processed: " + result.totalRowsLoaded());
       result.report().stageResults().stream()
+          .filter(stage -> stage.stageName().equals("SchemaDiscoveryStage"))
           .flatMap(stage -> stage.message().lines())
-          .filter(line -> line.startsWith(SchemaDiscoveryStage.OTHER_SCHEMAS_WARNING))
+          .filter(line -> line.startsWith("Warning: "))
           .forEach(out::println);
 
       // The engine's own emitter produces the accountability artefact - salt-mode disclosure,

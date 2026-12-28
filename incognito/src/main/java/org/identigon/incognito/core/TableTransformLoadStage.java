@@ -75,6 +75,7 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
 
     requireTargetSchema(context);
+    requireSameColumns(context, allMetadata);
 
     // Marks that loading genuinely began, for IncognitoCleanUpHandler: a failure any earlier
     // than this (schema discovery, the non-empty-target guard) never wrote or dropped anything,
@@ -212,6 +213,57 @@ public final class TableTransformLoadStage implements PipelineStage {
       SchemaInspector.requireSchema(conn, schema, "target");
     } catch (SQLException e) {
       throw new IncognitoException.SchemaException("Failed to list the target's schemas", e);
+    }
+  }
+
+  /**
+   * Fails before anything is written if a table to be loaded has different columns in the target
+   * (SPEC §7.2). A column only the target has would otherwise be left empty without a message.
+   */
+  private static void requireSameColumns(
+      PipelineContext context, List<SchemaInspector.TableMetadata> sourceTables) {
+    Map<String, SchemaInspector.TableMetadata> targetTables =
+        new SchemaInspector()
+            .discover(context.target(), context.policy().schema()).tables().stream()
+                .collect(Collectors.toMap(SchemaInspector.TableMetadata::tableName, m -> m));
+    List<String> differences = new ArrayList<>();
+    for (SchemaInspector.TableMetadata source : sourceTables) {
+      String tableName = source.tableName();
+      if (context.policy().table(tableName).isEmpty()) {
+        continue; // not loaded by this run
+      }
+      SchemaInspector.TableMetadata target = targetTables.get(tableName);
+      if (target == null) {
+        differences.add("the target has no table '" + tableName + "'");
+        continue;
+      }
+      for (String column : source.columns()) {
+        if (source.generatedColumns().contains(column)) {
+          continue; // not written
+        }
+        if (!target.columns().contains(column)) {
+          differences.add("the target has no column '" + column + "' in table '" + tableName + "'");
+        } else if (target.generatedColumns().contains(column)) {
+          differences.add(
+              "column '"
+                  + column
+                  + "' in table '"
+                  + tableName
+                  + "' is generated in the target only");
+        }
+      }
+      for (String column : target.columns()) {
+        if (!source.columns().contains(column)) {
+          differences.add(
+              "only the target has column '" + column + "' in table '" + tableName + "'");
+        }
+      }
+    }
+    if (!differences.isEmpty()) {
+      throw new IncognitoException.ConfigException(
+          "Fail-closed: the target's tables differ from the source's:\n  - "
+              + String.join("\n  - ", differences)
+              + "\nBring both databases to the same schema version, then run again.");
     }
   }
 
@@ -455,7 +507,7 @@ public final class TableTransformLoadStage implements PipelineStage {
       case FOREIGN_KEY ->
           buildFkTransformer(columnName, colPolicy, tableMeta, metadataByName, cyclicTables);
       case DIRECT_ID, UNIQUE_CANDIDATE_KEY ->
-          buildDirectIdTransformer(colPolicy, alterEgo, tableMeta.tableName());
+          buildDirectIdTransformer(colPolicy, alterEgo, tableMeta);
       case QUASI_ID -> buildQuasiIdTransformer(colPolicy, tablePolicy, alterEgo, tableMeta);
       case SENSITIVE -> {
         if (Boolean.FALSE.equals(colPolicy.distinguishing())) {
@@ -651,7 +703,8 @@ public final class TableTransformLoadStage implements PipelineStage {
   }
 
   private ColumnTransformer buildDirectIdTransformer(
-      ColumnPolicy colPolicy, AlterEgo alterEgo, String tableName) {
+      ColumnPolicy colPolicy, AlterEgo alterEgo, SchemaInspector.TableMetadata tableMeta) {
+    String tableName = tableMeta.tableName();
     DirectIdStrategy strategy = colPolicy.directIdStrategy();
     // Only reachable null for UNIQUE_CANDIDATE_KEY, which shares this method: a DIRECT_ID
     // column with a null strategy fails closed in SchemaDiscoveryStage.validateTablePolicy
@@ -661,7 +714,10 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
 
     String domain = "incognito:" + tableName + ":" + colPolicy.columnName();
-    boolean isUnique = colPolicy.role() == ColumnRole.UNIQUE_CANDIDATE_KEY;
+    // A unique constraint needs distinct values whatever the role, or the load fails part-way.
+    boolean isUnique =
+        colPolicy.role() == ColumnRole.UNIQUE_CANDIDATE_KEY
+            || tableMeta.uniqueCandidateKeys().contains(colPolicy.columnName());
 
     Transformation<String> transformation =
         switch (strategy) {
@@ -1028,7 +1084,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         // never auto-detected (ADR-0017). Delegating to the DIRECT_ID transformer reuses the
         // single strategy->primitive switch, so the two can never diverge.
         if (colPolicy.directIdStrategy() != null) {
-          yield buildDirectIdTransformer(colPolicy, alterEgo, tableName);
+          yield buildDirectIdTransformer(colPolicy, alterEgo, tableMeta);
         }
         String domain = "incognito:synth:" + tableName + ":" + colPolicy.columnName();
         // A temporal QI is shifted within a ±5y window (destroys the identifying year, SPEC

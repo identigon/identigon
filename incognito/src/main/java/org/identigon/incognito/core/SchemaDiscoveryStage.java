@@ -76,7 +76,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
 
     // 3. Build the topological execution plan.
     TableDependencyGraph.TopologicalExecutionPlan plan =
-        dependencyGraph.computeTopologicalOrder(metadata);
+        dependencyGraph.computeTopologicalOrder(withDeclaredReferences(metadata, context.policy()));
 
     // 4. Store results in context for downstream stages.
     context.attributes().put(ATTR_TABLE_METADATA, metadata);
@@ -93,10 +93,77 @@ public final class SchemaDiscoveryStage implements PipelineStage {
             + (discovery.schema() == null ? "" : " in schema '" + discovery.schema() + "'")
             + ", processing order: "
             + plan.sequentialTableOrder()
+            + coverageWarnings(metadata, context.policy()).stream()
+                .map(warning -> "\n" + warning)
+                .collect(java.util.stream.Collectors.joining())
             + discovery
                 .otherTables()
                 .map(tables -> "\n" + OTHER_SCHEMAS_WARNING + tables)
                 .orElse(""));
+  }
+
+  /**
+   * Describes where the policy and the source schema list different tables. Neither case is an
+   * error: no row of such a table is copied (SPEC §7.2).
+   *
+   * @param metadata the discovered source schema
+   * @param policy the policy to compare with it
+   * @return one line per kind of difference, each starting {@code Warning: }, or an empty list
+   */
+  public static List<String> coverageWarnings(
+      List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
+    java.util.Set<String> discovered = new java.util.LinkedHashSet<>();
+    metadata.forEach(table -> discovered.add(table.tableName()));
+    java.util.Set<String> declared = policy.tables().keySet();
+    List<String> notCloned = discovered.stream().filter(t -> !declared.contains(t)).toList();
+    List<String> notFound = declared.stream().filter(t -> !discovered.contains(t)).toList();
+    List<String> warnings = new java.util.ArrayList<>();
+    if (!notCloned.isEmpty()) {
+      warnings.add(
+          "Warning: not in the policy, so their rows will not be copied: "
+              + String.join(", ", notCloned));
+    }
+    if (!notFound.isEmpty()) {
+      warnings.add(
+          "Warning: in the policy but not in the source schema: " + String.join(", ", notFound));
+    }
+    return warnings;
+  }
+
+  /**
+   * Adds the policy's {@code references} to the foreign keys used to order the tables. A {@code
+   * FOREIGN_KEY} column is translated through {@code references} whether or not the source has the
+   * constraint, so its parent must be loaded first either way.
+   */
+  private static List<SchemaInspector.TableMetadata> withDeclaredReferences(
+      List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
+    return metadata.stream()
+        .map(table -> {
+          java.util.Map<String, String> parents =
+              new java.util.LinkedHashMap<>(table.foreignKeys());
+          policy
+              .table(table.tableName())
+              .ifPresent(tablePolicy ->
+                  tablePolicy.columns().values().stream()
+                      .filter(col -> col.role() == ColumnRole.FOREIGN_KEY)
+                      .filter(col -> col.referencedTable() != null)
+                      .filter(col -> table.columns().contains(col.columnName()))
+                      .forEach(
+                          col -> parents.putIfAbsent(col.columnName(), col.referencedTable())));
+          return new SchemaInspector.TableMetadata(
+              table.tableName(),
+              table.primaryKeyColumns(),
+              parents,
+              table.uniqueCandidateKeys(),
+              table.columns(),
+              table.generatedColumns(),
+              table.identityColumns(),
+              table.columnTypes(),
+              table.foreignKeyConstraints(),
+              table.foreignKeysToOtherSchemas(),
+              table.notNullColumns());
+        })
+        .toList();
   }
 
   /**
@@ -130,7 +197,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       policy
           .table(table.tableName())
           .ifPresent(tablePolicy ->
-              validateTablePolicy(table, tablePolicy, metadataByName, suggestions, failures));
+              validateTablePolicy(
+                  table, tablePolicy, policy, metadataByName, suggestions, failures));
     }
     if (!failures.isEmpty()) {
       throw new IncognitoException.ConfigException(
@@ -152,6 +220,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
   private void validateTablePolicy(
       SchemaInspector.TableMetadata table,
       TablePolicy tablePolicy,
+      AnonymisationPolicy policy,
       java.util.Map<String, SchemaInspector.TableMetadata> metadataByName,
       java.util.Map<
               String,
@@ -187,6 +256,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       } else {
         ColumnPolicy colPol = declared.get();
         validateCoherenceGroup(table, column, colPol, failures);
+        validateKeptForeignKey(table, column, colPol, policy, failures);
         Optional<SchemaInspector.ForeignKeyToOtherSchema> external =
             table.foreignKeyToOtherSchema(column);
         if (external.isPresent() && replacesValue(colPol)) {
@@ -313,6 +383,69 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         + "'. Only one schema is copied, so there is no new key to point it at. Use role PAYLOAD to"
         + " keep the real key, if the target's copy of that table has the same keys, or SENSITIVE"
         + " with distinguishing: true and redactionStrategy: CLEAR to empty the column.";
+  }
+
+  /**
+   * Fail-closed guard for a foreign key column that keeps its real value although the parent column
+   * it points to is replaced. The parent's real key would be copied, and would point to the wrong
+   * row or to none (SPEC §7.2).
+   */
+  private static void validateKeptForeignKey(
+      SchemaInspector.TableMetadata table,
+      String column,
+      ColumnPolicy colPol,
+      AnonymisationPolicy policy,
+      List<String> failures) {
+    if (!keepsRealValue(colPol)) {
+      return;
+    }
+    for (SchemaInspector.ForeignKeyConstraint fk : table.foreignKeyConstraints()) {
+      int position = fk.childColumns().indexOf(column);
+      if (position < 0) {
+        continue;
+      }
+      String parentColumn = fk.parentColumns().get(position);
+      if (isReplaced(policy, fk.parentTable(), parentColumn, new java.util.HashSet<>())) {
+        failures.add(
+            "column '"
+                + column
+                + "' in table '"
+                + table.tableName()
+                + "' keeps its real value, but it is a foreign key to column '"
+                + parentColumn
+                + "' of table '"
+                + fk.parentTable()
+                + "', whose values are replaced. Use role FOREIGN_KEY with references: { table: "
+                + fk.parentTable()
+                + ", column: "
+                + parentColumn
+                + " }.");
+        return;
+      }
+    }
+  }
+
+  private static boolean keepsRealValue(ColumnPolicy colPol) {
+    return colPol.role() == ColumnRole.PAYLOAD
+        || (colPol.role() == ColumnRole.SENSITIVE && Boolean.FALSE.equals(colPol.distinguishing()));
+  }
+
+  /**
+   * Whether the policy replaces a parent column's values. A {@code FOREIGN_KEY} column takes the
+   * values of the column it references, so that one decides.
+   */
+  private static boolean isReplaced(
+      AnonymisationPolicy policy, String table, String column, java.util.Set<String> visited) {
+    ColumnPolicy colPol = policy.table(table).flatMap(t -> t.column(column)).orElse(null);
+    if (colPol == null || colPol.role() == null || !visited.add(table + '\0' + column)) {
+      return false;
+    }
+    if (colPol.role() == ColumnRole.FOREIGN_KEY
+        && colPol.referencedTable() != null
+        && colPol.referencedColumn() != null) {
+      return isReplaced(policy, colPol.referencedTable(), colPol.referencedColumn(), visited);
+    }
+    return replacesValue(colPol);
   }
 
   /**

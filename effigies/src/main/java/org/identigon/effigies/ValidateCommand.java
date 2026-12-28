@@ -85,24 +85,14 @@ class ValidateCommand {
               .map(SchemaInspector.TableMetadata::tableName)
               .collect(Collectors.toCollection(LinkedHashSet::new));
       Set<String> declared = policy.tables().keySet();
-      List<String> notCloned = discovered.stream().filter(t -> !declared.contains(t)).toList();
-      List<String> notFound = declared.stream().filter(t -> !discovered.contains(t)).toList();
 
       out.println(
           "Policy is valid: it covers "
-              + (discovered.size() - notCloned.size())
+              + discovered.stream().filter(declared::contains).count()
               + " of "
               + discovered.size()
               + " discovered table(s).");
-      if (!notCloned.isEmpty()) {
-        out.println(
-            "Warning: not in the policy, so their rows will not be copied: "
-                + String.join(", ", notCloned));
-      }
-      if (!notFound.isEmpty()) {
-        out.println(
-            "Warning: in the policy but not in the source schema: " + String.join(", ", notFound));
-      }
+      SchemaDiscoveryStage.coverageWarnings(tables, policy).forEach(out::println);
       discovery
           .otherTables()
           .ifPresent(others -> out.println(SchemaDiscoveryStage.OTHER_SCHEMAS_WARNING + others));

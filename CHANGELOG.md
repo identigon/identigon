@@ -23,6 +23,25 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Added
+
+- **incognito:** `SchemaDiscoveryStage.coverageWarnings` lists the tables that only the policy or
+  only the source schema has. **effigies:** `run` now prints them, as `validate` already did, so a
+  table renamed since the policy was approved is no longer left out without a message.
+
+### Fixed
+
+- **incognito:** `validate` and `run` now refuse a column that keeps its real value but is a foreign
+  key to a column whose values are replaced. **A policy that passes today can be refused.** The real
+  keys were copied, and could match the wrong row. Use role `FOREIGN_KEY` with `references`.
+- **incognito:** `run` now stops before loading if a table to be copied has different columns in the
+  source and the target. It failed part-way through the load, or, if only the target had the column,
+  left it empty without a message.
+- **incognito:** A replaced column with a single-column unique constraint now gets distinct values
+  whatever its role. Two equal values made the run fail part-way through the load.
+- **incognito:** A `FOREIGN_KEY` column with no foreign key constraint in the source no longer makes
+  a run fail because its parent table was loaded after it.
+
 ## [3.4.0] - 2026-12-28
 
 ### Changed

@@ -855,15 +855,39 @@ role-specific requirement (this section; `distinguishing` for `SENSITIVE`, §4.1
 for `DIRECT_ID`, §4.1; `references` for a single-column `FOREIGN_KEY`, §4.1; `derivedFrom` for
 `INHERITED_ATTRIBUTE`, §6.1; `SYNTHESISE`-by-type for `QUASI_ID` and `SENSITIVE`, Appendix B; a date
 or timestamp type for any jitter strategy; a `coherenceGroup` that can take effect, §4.2; no
-redaction that empties a `NOT NULL` column; no reserved role, §4.1) before raising anything, so one
-run reports every problem across the whole schema at once - not one table, or one column, per run. A
-jitter strategy on any other type is rejected because only a temporal value can be shifted: anything
-else would reach the target unchanged.
+redaction that empties a `NOT NULL` column; no kept foreign key to a replaced column; no reserved
+role, §4.1) before raising anything, so one run reports every problem across the whole schema at
+once - not one table, or one column, per run. A jitter strategy on any other type is rejected
+because only a temporal value can be shifted: anything else would reach the target unchanged.
 
 **Redaction and `NOT NULL`.** `CLEAR` writes null, and so do `CONSTANT` and `MASK` for a type that
 has no placeholder, such as `BYTEA` or `UUID`. On a column the source declares `NOT NULL`
 (`TableMetadata.notNullColumns`) that would end the run part-way through the load, so it is
 rejected.
+
+**A kept foreign key.** A column that keeps its real value (`PAYLOAD`, or `SENSITIVE` with
+`distinguishing: false`) fails the check if it is a foreign key to a column whose values the policy
+replaces. The parent's real key would be copied, and would match the wrong row or none. This is how
+a foreign key added after the policy was approved is noticed.
+
+**When the schema changes after approval.** The check runs against the source as it is now, so a new
+or renamed column fails it as unclassified, and a type change fails it where the declared strategy
+no longer fits. Four cases are not failures of this check:
+
+- A table the policy leaves out is not copied, and a table or column that the source no longer has
+  leaves nothing to copy. The `SchemaDiscoveryStage` result names both kinds of table. It does not
+  name a column that only the policy lists.
+- A `PAYLOAD` column that changes type or meaning is still kept. Only a person can notice that it
+  now holds personal data.
+- A `FOREIGN_KEY` column whose constraint is dropped is still translated through its `references`,
+  and its parent is still loaded first.
+- A replaced column that gains a single-column unique constraint gets distinct values, as a
+  `UNIQUE_CANDIDATE_KEY` does.
+
+**The target must match the source.** Before loading, `TableTransformLoadStage` compares the columns
+of every table it will load. A table or column that only one database has is a `ConfigException`,
+because a column only the target has would otherwise be left empty without a message. A generated
+column is not written, so the target may lack it. Types and constraints are not compared.
 
 **Foreign keys to another schema.** The parent is not cloned (§6), so no key translation exists for
 it. A column of such a key fails the check if its role would write a new value. It passes if the

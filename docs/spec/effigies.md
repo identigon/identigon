@@ -93,7 +93,8 @@ default policy file.
   compensation deletes existing rows during clean-up, not only the ones this run itself inserted -
   unless `--force` is given. If the clone completes but any DPIA artefact cannot be written, `run`
   reports the failure on standard error and exits `1`: a clone without its accountability record is
-  not a successful run.
+  not a successful run. Like `validate`, it names the tables that only the policy or only the source
+  schema has.
 - **`version`**, **`help`** - self-explanatory.
 
 Exit codes: `0` success; `2` unknown command / bad usage; `3` a declared-but-unimplemented command.

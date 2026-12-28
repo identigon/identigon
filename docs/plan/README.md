@@ -14,26 +14,6 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
-## Prove fail-closed holds when the schema drifts after approval
-
-**Type:** debt - **Importance:** high - **Effort:** medium **Project:** incognito
-
-Fail-closed is the property the privacy argument rests on, but it is only tested against a static
-schema. Nothing approves a policy and then applies the changes a migration would - a new PII column,
-a rename, a type change, a new or dropped FK, a new constraint, a database-specific type - before
-the next `validate`/`run`. The property to prove is that no path lets an unclassified or
-wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
-`docs/plan/incognito-schema-drift-tests.md`.
-
-## Update the column guide's warnings for the policies now refused
-
-**Type:** docs - **Importance:** medium - **Effort:** low **Project:** identigon.github.io
-
-The site's `/classify-columns` page says that Identigon ignores a `coherenceGroup` without
-`JITTER_DAYS`, silently uses `SHAPE_PRESERVING` for a `SENSITIVE` column with no `directIdStrategy`,
-and does not warn about `CLEAR` on a `NOT NULL` column. From the next release, `validate` and `run`
-refuse all three. Correct the page when that release ships.
-
 ## Give the generator for a `QUASI_ID` column its own setting
 
 **Type:** feature - **Importance:** low - **Effort:** medium **Project:** incognito
