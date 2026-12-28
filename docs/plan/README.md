@@ -25,14 +25,6 @@ the next `validate`/`run`. The property to prove is that no path lets an unclass
 wrongly-typed source value reach the target unnoticed. Scenarios, and the spec gaps they expose, in
 `docs/plan/incognito-schema-drift-tests.md`.
 
-## Link the column-classification guide from the draft policy
-
-**Type:** docs - **Importance:** medium - **Effort:** low **Project:** effigies
-
-The site's `/classify-columns` page helps an author choose a role for each column. Someone reading a
-draft policy has no pointer to it. Add the link to the notes `scaffold` writes at the top of the
-draft.
-
 ## Update the column guide's warnings for the policies now refused
 
 **Type:** docs - **Importance:** medium - **Effort:** low **Project:** identigon.github.io

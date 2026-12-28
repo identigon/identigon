@@ -280,6 +280,7 @@ class ScaffoldCommandTest {
       assertTrue(header.contains("      " + generator.policyName() + " "), generator.name());
     }
     assertFalse(header.contains("ALTEREGO"), header);
+    assertTrue(header.contains("https://identigon.org/classify-columns"), header);
     Stream.of(QuasiIdStrategy.values(), RedactionStrategy.values(), SurrogateStrategy.values())
         .flatMap(Arrays::stream)
         .forEach(value -> assertTrue(header.contains(value + " "), value + " in:\n" + header));

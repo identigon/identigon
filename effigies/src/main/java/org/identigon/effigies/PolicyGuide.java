@@ -37,7 +37,7 @@ final class PolicyGuide {
 
       What to do:
         1. Give every column a role. Suggestions are guesses from column names and keys, so
-           check each one.
+           check each one. For help choosing, see https://identigon.org/classify-columns
         2. Fill in the settings that role needs. They are listed under "Roles" below.
         3. Run the "validate" command. It lists everything still missing or wrong.
         4. When it passes, use the "run" command to make the copy.
