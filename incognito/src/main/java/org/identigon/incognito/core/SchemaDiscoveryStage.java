@@ -483,7 +483,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
   }
 
   /** Whether the load stage moves this column by its group's shared delta. */
-  private static boolean usesCoherenceGroup(ColumnPolicy colPol) {
+  static boolean usesCoherenceGroup(ColumnPolicy colPol) {
     return colPol.coherenceGroup() != null
         && colPol.quasiIdStrategy() == QuasiIdStrategy.JITTER_DAYS
         && (colPol.role() == ColumnRole.QUASI_ID

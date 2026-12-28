@@ -382,6 +382,10 @@ integer day-delta per record/coherence-group. On `LocalDateTime` / `TIMESTAMP` f
 day-deltas shift calendar dates while keeping time-of-day offsets intact. Coherent jitter reuses
 `AttributeCascadeStore` (§6.1) to propagate parent deltas to child tables.
 
+A row that inherits no delta derives its own from its source primary key. In a table with no primary
+key, it derives it from the source values of all the row's columns in the group, so they still move
+together. Two such rows with the same values get the same delta.
+
 Only `JITTER_DAYS` uses a shared delta. A `coherenceGroup` on a column that no `JITTER_DAYS` shift
 is applied to is therefore `IncognitoException.ConfigException`, as is a group whose columns in one
 table have different `jitterDays`: the delta is drawn from the column's own window, so the dates

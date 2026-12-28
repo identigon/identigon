@@ -32,6 +32,10 @@ restating them here too would be the same fact in two places.
 
 - **alterego:** The licence address given for the surname and street-name word lists works again. It
   named a repository that no longer exists.
+- **incognito:** Dates that share a `coherenceGroup` now move together in a table with no primary
+  key. Each date moved by its own amount, so they could end up in the wrong order. A run with a
+  fixed salt (`saltMode: PERSISTENT` or `REPRODUCIBLE`) gives different dates from before for these
+  tables.
 - **incognito:** `validate` and `run` now refuse four kinds of policy that they accepted before and
   that went wrong later. **A policy that passes today can be refused**; the message names the column
   and says what to write instead.

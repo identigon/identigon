@@ -42,16 +42,6 @@ The site's `/classify-columns` page says that Identigon ignores a `coherenceGrou
 and does not warn about `CLEAR` on a `NOT NULL` column. From the next release, `validate` and `run`
 refuse all three. Correct the page when that release ships.
 
-## Keep linked dates together in a table with no primary key
-
-**Type:** bug - **Importance:** medium - **Effort:** low **Project:** incognito
-
-Columns sharing a `coherenceGroup` do not move together if their table has no primary key, unless a
-parent row passes its delta down. `TableTransformLoadStage` derives the delta from the row's key,
-and without one from the column's own value, so each date gets a different delta. In a test of 40
-rows with dates two days apart, 15 pairs came out in the wrong order. Derive one delta per row
-instead.
-
 ## Give the generator for a `QUASI_ID` column its own setting
 
 **Type:** feature - **Importance:** low - **Effort:** medium **Project:** incognito

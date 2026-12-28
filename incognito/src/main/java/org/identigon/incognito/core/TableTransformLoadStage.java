@@ -456,7 +456,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           buildFkTransformer(columnName, colPolicy, tableMeta, metadataByName, cyclicTables);
       case DIRECT_ID, UNIQUE_CANDIDATE_KEY ->
           buildDirectIdTransformer(colPolicy, alterEgo, tableMeta.tableName());
-      case QUASI_ID -> buildQuasiIdTransformer(colPolicy, alterEgo, tableMeta.tableName());
+      case QUASI_ID -> buildQuasiIdTransformer(colPolicy, tablePolicy, alterEgo, tableMeta);
       case SENSITIVE -> {
         if (Boolean.FALSE.equals(colPolicy.distinguishing())) {
           yield ColumnTransformer.PASSTHROUGH;
@@ -467,7 +467,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           yield buildRedactionTransformer(colPolicy, alterEgo, columnName, sqlTypeForValidation);
         }
         if (colPolicy.quasiIdStrategy() != null) {
-          yield buildQuasiIdTransformer(colPolicy, alterEgo, tableMeta.tableName());
+          yield buildQuasiIdTransformer(colPolicy, tablePolicy, alterEgo, tableMeta);
         }
         yield ColumnTransformer.PASSTHROUGH;
       }
@@ -876,8 +876,42 @@ public final class TableTransformLoadStage implements PipelineStage {
     return colPolicy.jitterDays() > 0 ? colPolicy.jitterDays() : 14;
   }
 
+  /** The columns of a table that move by one coherence group's shared delta, in column order. */
+  private static List<String> coherentColumns(
+      String group, TablePolicy tablePolicy, SchemaInspector.TableMetadata tableMeta) {
+    return tableMeta.columns().stream()
+        .filter(column -> !tableMeta.generatedColumns().contains(column))
+        .filter(column ->
+            tablePolicy
+                .column(column)
+                .filter(SchemaDiscoveryStage::usesCoherenceGroup)
+                .filter(colPol -> group.equals(colPol.coherenceGroup()))
+                .isPresent())
+        .toList();
+  }
+
+  /**
+   * Stands in for the primary key of a row that has none when its delta is derived: every date in
+   * the coherence group, so that each of them gets the same delta (SPEC §4.2).
+   */
+  private static String coherentRowKey(SourceRow row, List<String> groupColumns)
+      throws SQLException {
+    StringBuilder key = new StringBuilder();
+    for (String column : groupColumns) {
+      if (!key.isEmpty()) {
+        key.append('|');
+      }
+      key.append(row.value(column));
+    }
+    return key.toString();
+  }
+
   private ColumnTransformer buildQuasiIdTransformer(
-      ColumnPolicy colPolicy, AlterEgo alterEgo, String tableName) {
+      ColumnPolicy colPolicy,
+      TablePolicy tablePolicy,
+      AlterEgo alterEgo,
+      SchemaInspector.TableMetadata tableMeta) {
+    String tableName = tableMeta.tableName();
     QuasiIdStrategy strategy = colPolicy.quasiIdStrategy();
     if (strategy == null) {
       strategy = QuasiIdStrategy.SYNTHESISE;
@@ -924,6 +958,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             return shifted != null ? shifted : value;
           };
         } else {
+          List<String> groupColumns = coherentColumns(group, tablePolicy, tableMeta);
           Transformation<String> hmacer =
               alterEgo.bind(
                   "incognito:jitterdelta:" + group,
@@ -956,7 +991,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             // No anchor above: this entity originates the group - derive its own
             // salt-keyed delta (never pk.hashCode(); the source PK is known).
             if (delta == null) {
-              String key = pk != null ? pk.toString() : String.valueOf(value);
+              String key = pk != null ? pk.toString() : coherentRowKey(row, groupColumns);
               delta = Long.parseLong(hmacer.apply(key));
             }
 
