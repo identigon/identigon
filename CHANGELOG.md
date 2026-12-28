@@ -23,6 +23,8 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-28
+
 ### Changed
 
 - **incognito:** `SchemaInspector.TableMetadata` has a new last component, `notNullColumns`. The
