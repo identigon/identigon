@@ -30,6 +30,8 @@ restating them here too would be the same fact in two places.
 
 ### Fixed
 
+- **alterego:** The licence address given for the surname and street-name word lists works again. It
+  named a repository that no longer exists.
 - **incognito:** `validate` and `run` now refuse four kinds of policy that they accepted before and
   that went wrong later. **A policy that passes today can be refused**; the message names the column
   and says what to write instead.
