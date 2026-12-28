@@ -33,22 +33,24 @@ The site's `/classify-columns` page helps an author choose a role for each colum
 draft policy has no pointer to it. Add the link to the notes `scaffold` writes at the top of the
 draft.
 
-## Refuse policy settings that are ignored or cannot work
+## Update the column guide's warnings for the policies now refused
 
-**Type:** bug - **Importance:** high - **Effort:** medium **Project:** incognito
+**Type:** docs - **Importance:** medium - **Effort:** low **Project:** identigon.github.io
 
-`validate` accepts these policies, and each goes wrong later:
+The site's `/classify-columns` page says that Identigon ignores a `coherenceGroup` without
+`JITTER_DAYS`, silently uses `SHAPE_PRESERVING` for a `SENSITIVE` column with no `directIdStrategy`,
+and does not warn about `CLEAR` on a `NOT NULL` column. From the next release, `validate` and `run`
+refuse all three. Correct the page when that release ships.
 
-- `coherenceGroup` with a strategy other than `JITTER_DAYS` is ignored without a message, so dates
-  the author linked can end up in the wrong order. The policy example in spec §6 makes this mistake,
-  with `JITTER_WITHIN_MONTH`.
-- `SENSITIVE` text with `quasiIdStrategy: SYNTHESISE` and no `directIdStrategy` falls back to
-  `SHAPE_PRESERVING` without a message. The same setting on a `QUASI_ID` column is refused
-  (ADR-0031).
-- `redactionStrategy: CLEAR` on a `NOT NULL` column fails in the middle of the load.
+## Keep linked dates together in a table with no primary key
 
-Report each one in `SchemaDiscoveryStage.validate`, and correct the spec example. When this ships,
-update the warnings on the site's `/classify-columns` page.
+**Type:** bug - **Importance:** medium - **Effort:** low **Project:** incognito
+
+Columns sharing a `coherenceGroup` do not move together if their table has no primary key, unless a
+parent row passes its delta down. `TableTransformLoadStage` derives the delta from the row's key,
+and without one from the column's own value, so each date gets a different delta. In a test of 40
+rows with dates two days apart, 15 pairs came out in the wrong order. Derive one delta per row
+instead.
 
 ## Give the generator for a `QUASI_ID` column its own setting
 

@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
+import org.identigon.incognito.api.DistinguishingLint;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.QuasiIdStrategy;
 import org.identigon.incognito.api.SaltMode;
@@ -172,6 +173,20 @@ class YamlConfigTest {
     assertEquals(5, policy.structuralRarenessK());
     assertEquals(SaltMode.EPHEMERAL, policy.saltMode(), "default (SPEC §5.1)");
     assertTrue(policy.tables().isEmpty());
+  }
+
+  /** YAML reads a bare OFF as the boolean false, so the documented spelling must still work. */
+  @Test
+  void anUnquotedOffIsReadAsOff() {
+    for (String off : List.of("OFF", "off", "\"OFF\"")) {
+      String yaml = "distinguishingLint: " + off + "\nstructuralUniqueness: " + off + "\n";
+      AnonymisationPolicy policy =
+          new YamlPolicyParser()
+              .parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+      assertEquals(DistinguishingLint.OFF, policy.distinguishingLint(), off);
+      assertEquals(StructuralUniquenessMode.OFF, policy.structuralUniqueness(), off);
+    }
   }
 
   @Test

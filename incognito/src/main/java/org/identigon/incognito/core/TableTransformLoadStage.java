@@ -773,11 +773,45 @@ public final class TableTransformLoadStage implements PipelineStage {
   }
 
   /**
+   * Whether a redaction writes null in place of a real value: {@code CLEAR} always does, and the
+   * others do for a type {@link #redactedConstant} has no placeholder for.
+   */
+  static boolean redactsToNull(
+      org.identigon.incognito.api.RedactionStrategy strategy, Integer sqlType) {
+    return strategy == org.identigon.incognito.api.RedactionStrategy.CLEAR
+        || (strategy != null && sqlType != null && !hasRedactedConstant(sqlType));
+  }
+
+  /** Whether {@link #redactedConstant} has a placeholder for this type, rather than null. */
+  static boolean hasRedactedConstant(int sqlType) {
+    return isTextType(sqlType)
+        || switch (sqlType) {
+          case Types.INTEGER,
+              Types.SMALLINT,
+              Types.TINYINT,
+              Types.BIGINT,
+              Types.BOOLEAN,
+              Types.BIT,
+              Types.DATE,
+              Types.TIMESTAMP,
+              Types.TIMESTAMP_WITH_TIMEZONE,
+              Types.NUMERIC,
+              Types.DECIMAL,
+              Types.REAL,
+              Types.FLOAT,
+              Types.DOUBLE ->
+              true;
+          default -> false;
+        };
+  }
+
+  /**
    * A type-appropriate redacted constant, produced by alterego ({@code AlterEgo.redact}/ {@code
    * constant}) so a {@code CONSTANT}/{@code MASK} redaction fits a numeric, temporal, boolean or
    * opaque column rather than only text (SPEC §1.4 - value production is AlterEgo's).
    */
-  private static Object redactedConstant(AlterEgo alterEgo, int sqlType) {
+  // Package-private so a test can hold it to hasRedactedConstant.
+  static Object redactedConstant(AlterEgo alterEgo, int sqlType) {
     return switch (sqlType) {
       case Types.VARCHAR,
           Types.CHAR,
@@ -837,6 +871,11 @@ public final class TableTransformLoadStage implements PipelineStage {
     return null;
   }
 
+  /** The most days {@code JITTER_DAYS} moves a column's dates by: its own setting, or 14. */
+  static int jitterWindow(ColumnPolicy colPolicy) {
+    return colPolicy.jitterDays() > 0 ? colPolicy.jitterDays() : 14;
+  }
+
   private ColumnTransformer buildQuasiIdTransformer(
       ColumnPolicy colPolicy, AlterEgo alterEgo, String tableName) {
     QuasiIdStrategy strategy = colPolicy.quasiIdStrategy();
@@ -870,7 +909,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         };
       }
       case JITTER_DAYS -> {
-        int days = colPolicy.jitterDays() > 0 ? colPolicy.jitterDays() : 14;
+        int days = jitterWindow(colPolicy);
         String group = colPolicy.coherenceGroup();
 
         if (group == null) {

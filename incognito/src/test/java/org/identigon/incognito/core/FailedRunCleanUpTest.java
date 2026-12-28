@@ -1,6 +1,7 @@
 package org.identigon.incognito.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Connection;
@@ -11,9 +12,9 @@ import java.sql.Statement;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.identigon.incognito.api.ColumnRole;
+import org.identigon.incognito.api.DirectIdStrategy;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.IncognitoPipeline;
-import org.identigon.incognito.api.RedactionStrategy;
 import org.identigon.incognito.api.SurrogateStrategy;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.identigon.incognito.policy.ColumnPolicy;
@@ -28,7 +29,7 @@ class FailedRunCleanUpTest {
       CREATE TABLE "failing" (
           "id" INT PRIMARY KEY,
           "loaded_id" INT REFERENCES "loaded"("id"),
-          "note" VARCHAR(20) NOT NULL);
+          "note" VARCHAR(4) NOT NULL);
       CREATE TABLE "not_in_policy" ("id" INT PRIMARY KEY);
       """;
 
@@ -54,18 +55,17 @@ class FailedRunCleanUpTest {
                                 .role(ColumnRole.FOREIGN_KEY)
                                 .references("loaded", "id")
                                 .build())
-                        // Emptying a NOT NULL column fails once "loaded" is already filled.
-                        .column(
-                            ColumnPolicy.builder("note")
-                                .role(ColumnRole.SENSITIVE)
-                                .distinguishing(true)
-                                .redactionStrategy(RedactionStrategy.CLEAR)
-                                .build()))
+                        // No email address fits four characters, so this fails once "loaded" is
+                        // already filled.
+                        .column("note", ColumnRole.DIRECT_ID, DirectIdStrategy.ALTEREGO_EMAIL))
             .build();
     IncognitoPipeline pipeline =
         IncognitoPipeline.builder().source(source).target(target).policy(policy).build();
 
-    assertThrows(IncognitoException.class, pipeline::execute);
+    IncognitoException failure = assertThrows(IncognitoException.class, pipeline::execute);
+    assertFalse(
+        failure instanceof IncognitoException.ConfigException,
+        "must fail while loading, not before it: " + failure.getMessage());
 
     assertEquals(0, count(target, "loaded"));
     assertEquals(0, count(target, "failing"));

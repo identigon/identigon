@@ -37,6 +37,7 @@ public class SchemaInspector {
    * @param foreignKeysToOtherSchemas FK constraints whose parent table is in another schema. They
    *     appear only here, never in {@code foreignKeys} or {@code foreignKeyConstraints}, so a
    *     parent cannot be mistaken for a table of the same name in this schema
+   * @param notNullColumns columns that do not accept nulls
    */
   public record TableMetadata(
       String tableName,
@@ -50,10 +51,51 @@ public class SchemaInspector {
       Map<String, Integer>
           columnTypes, // column -> java.sql.Types code (for the opaque-type audit, SPEC §7.2)
       List<ForeignKeyConstraint> foreignKeyConstraints, // grouped FKs (composite-aware, SPEC §5.2)
-      List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas) {
+      List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas,
+      List<String> notNullColumns) {
 
     /**
-     * Describes a table with no foreign key into another schema.
+     * Describes a table whose columns are not known to refuse nulls.
+     *
+     * @param tableName the table name
+     * @param primaryKeyColumns the primary-key columns, in key order
+     * @param foreignKeys per-column {@code fkColumn -> parentTable}
+     * @param uniqueCandidateKeys columns backing a unique index that is not the primary key
+     * @param columns all columns, in ordinal order
+     * @param generatedColumns computed columns
+     * @param identityColumns identity columns
+     * @param columnTypes {@code column -> java.sql.Types} code
+     * @param foreignKeyConstraints grouped, composite-aware FK constraints
+     * @param foreignKeysToOtherSchemas FK constraints whose parent table is in another schema
+     */
+    public TableMetadata(
+        String tableName,
+        List<String> primaryKeyColumns,
+        Map<String, String> foreignKeys,
+        List<String> uniqueCandidateKeys,
+        List<String> columns,
+        List<String> generatedColumns,
+        List<String> identityColumns,
+        Map<String, Integer> columnTypes,
+        List<ForeignKeyConstraint> foreignKeyConstraints,
+        List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas) {
+      this(
+          tableName,
+          primaryKeyColumns,
+          foreignKeys,
+          uniqueCandidateKeys,
+          columns,
+          generatedColumns,
+          identityColumns,
+          columnTypes,
+          foreignKeyConstraints,
+          foreignKeysToOtherSchemas,
+          List.of());
+    }
+
+    /**
+     * Describes a table with no foreign key into another schema, whose columns are not known to
+     * refuse nulls.
      *
      * @param tableName the table name
      * @param primaryKeyColumns the primary-key columns, in key order
@@ -250,6 +292,7 @@ public class SchemaInspector {
           Map<String, String> foreignKeys = new java.util.LinkedHashMap<>();
           List<String> uniqueCandidateKeys = new java.util.ArrayList<>();
           Map<String, Integer> columnTypes = new java.util.LinkedHashMap<>();
+          List<String> notNullColumns = new java.util.ArrayList<>();
 
           try (java.sql.ResultSet pksRs = meta.getPrimaryKeys(catalog, schema, tableName)) {
             Map<Short, String> pkMap = new java.util.TreeMap<>();
@@ -269,6 +312,9 @@ public class SchemaInspector {
               String colName = colsRs.getString("COLUMN_NAME");
               columns.add(colName);
               columnTypes.put(colName, colsRs.getInt("DATA_TYPE"));
+              if (colsRs.getInt("NULLABLE") == java.sql.DatabaseMetaData.columnNoNulls) {
+                notNullColumns.add(colName);
+              }
 
               String isAutoIncrement = colsRs.getString("IS_AUTOINCREMENT");
               String isGeneratedColumn = colsRs.getString("IS_GENERATEDCOLUMN");
@@ -367,7 +413,8 @@ public class SchemaInspector {
                   identityColumns,
                   columnTypes,
                   foreignKeyConstraints,
-                  foreignKeysToOtherSchemas));
+                  foreignKeysToOtherSchemas,
+                  notNullColumns));
         }
       }
     } catch (SQLException e) {

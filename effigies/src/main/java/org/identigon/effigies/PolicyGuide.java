@@ -90,7 +90,8 @@ final class PolicyGuide {
                   the kind of value to generate, from the DIRECT_ID list.
                   jitterDays (optional, JITTER_DAYS only) - most days to move by; 14 if left out.
                   coherenceGroup (optional, JITTER_DAYS only) - any name. Dates sharing it move
-                  by the same amount, so the gaps between them are kept.\
+                  by the same amount, so the gaps between them are kept. Give them the same
+                  jitterDays.\
               """;
       case SENSITIVE ->
           """

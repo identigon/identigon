@@ -382,6 +382,11 @@ integer day-delta per record/coherence-group. On `LocalDateTime` / `TIMESTAMP` f
 day-deltas shift calendar dates while keeping time-of-day offsets intact. Coherent jitter reuses
 `AttributeCascadeStore` (§6.1) to propagate parent deltas to child tables.
 
+Only `JITTER_DAYS` uses a shared delta. A `coherenceGroup` on a column that no `JITTER_DAYS` shift
+is applied to is therefore `IncognitoException.ConfigException`, as is a group whose columns in one
+table have different `jitterDays`: the delta is drawn from the column's own window, so the dates
+would move apart.
+
 ### 4.3 The fictionality guarantee
 
 "Obviously anonymised" (Goal 5) means replacement values are drawn from deliberately fictional
@@ -525,8 +530,8 @@ tables:
     columns:
       id: { role: PRIMARY_KEY, surrogateStrategy: SEQUENTIAL_LONG }
       customer_id: { role: FOREIGN_KEY, references: { table: customers, column: id } }
-      start_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
-      end_date: { role: QUASI_ID, quasiIdStrategy: JITTER_WITHIN_MONTH, coherenceGroup: contract }
+      start_date: { role: QUASI_ID, quasiIdStrategy: JITTER_DAYS, jitterDays: 14, coherenceGroup: contract }
+      end_date: { role: QUASI_ID, quasiIdStrategy: JITTER_DAYS, jitterDays: 14, coherenceGroup: contract }
 ```
 
 **`schema` names the one schema to clone.** It is spelt exactly as the catalog reports it, and
@@ -535,6 +540,9 @@ anything is written. Without it, each connection's own current schema is used, s
 differ. Tables are declared by bare name; a run never covers more than one schema. The physical
 tables of every other schema, except the system ones, are named in the `SchemaDiscoveryStage` result
 and so in the DPIA report.
+
+**`OFF` needs no quotes.** YAML reads a bare `OFF` as the boolean `false`, so `distinguishingLint`
+and `structuralUniqueness` accept `false` as `OFF`.
 
 **Names of `directIdStrategy` values.** A policy file uses `DirectIdStrategy.policyName()`: the Java
 constant without its `ALTEREGO_` prefix (`EMAIL` for `ALTEREGO_EMAIL`), except that
@@ -841,11 +849,17 @@ identifier leaking through as `PAYLOAD`.
 **Every issue is found before any is thrown.** `SchemaDiscoveryStage` checks every table and every
 role-specific requirement (this section; `distinguishing` for `SENSITIVE`, §4.1; `directIdStrategy`
 for `DIRECT_ID`, §4.1; `references` for a single-column `FOREIGN_KEY`, §4.1; `derivedFrom` for
-`INHERITED_ATTRIBUTE`, §6.1; `SYNTHESISE`-by-type for `QUASI_ID`, Appendix B; a date or timestamp
-type for any jitter strategy; no reserved role, §4.1) before raising anything, so one run reports
-every problem across the whole schema at once - not one table, or one column, per run. A jitter
-strategy on any other type is rejected because only a temporal value can be shifted: anything else
-would reach the target unchanged.
+`INHERITED_ATTRIBUTE`, §6.1; `SYNTHESISE`-by-type for `QUASI_ID` and `SENSITIVE`, Appendix B; a date
+or timestamp type for any jitter strategy; a `coherenceGroup` that can take effect, §4.2; no
+redaction that empties a `NOT NULL` column; no reserved role, §4.1) before raising anything, so one
+run reports every problem across the whole schema at once - not one table, or one column, per run. A
+jitter strategy on any other type is rejected because only a temporal value can be shifted: anything
+else would reach the target unchanged.
+
+**Redaction and `NOT NULL`.** `CLEAR` writes null, and so do `CONSTANT` and `MASK` for a type that
+has no placeholder, such as `BYTEA` or `UUID`. On a column the source declares `NOT NULL`
+(`TableMetadata.notNullColumns`) that would end the run part-way through the load, so it is
+rejected.
 
 **Foreign keys to another schema.** The parent is not cloned (§6), so no key translation exists for
 it. A column of such a key fails the check if its role would write a new value. It passes if the
@@ -1073,9 +1087,10 @@ unaffected either way.
 
 ## Appendix B - `SYNTHESISE` by source type
 
-`SYNTHESISE` has no single generator - it depends on the column's type. **A `QUASI_ID` whose type
-has no built-in _fictional_ mapping below and no typed hint fails fail-closed with `ConfigException`
-at discovery - never a silent passthrough or shape-fabrication (ADR-0031).** The type-specific
+`SYNTHESISE` has no single generator - it depends on the column's type. The rules here apply equally
+to a `SENSITIVE` column with `quasiIdStrategy: SYNTHESISE`. **A `QUASI_ID` whose type has no
+built-in _fictional_ mapping below and no typed hint fails fail-closed with `ConfigException` at
+discovery - never a silent passthrough or shape-fabrication (ADR-0031).** The type-specific
 `VARCHAR` rows (postcode/city/street/organisation) are **author-declared**, not auto-detected (ADR
 17): the author adds a `directIdStrategy` hint to the `QUASI_ID` column (e.g. `ALTEREGO_POSTCODE`),
 and Incognito routes the value through that typed, guaranteed-fictional generator. A temporal type

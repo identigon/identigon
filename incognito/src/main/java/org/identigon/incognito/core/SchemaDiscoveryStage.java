@@ -186,6 +186,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         unclassifiedMessages.add("'" + column + "'");
       } else {
         ColumnPolicy colPol = declared.get();
+        validateCoherenceGroup(table, column, colPol, failures);
         Optional<SchemaInspector.ForeignKeyToOtherSchema> external =
             table.foreignKeyToOtherSchema(column);
         if (external.isPresent() && replacesValue(colPol)) {
@@ -227,7 +228,10 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                     + choices(QuasiIdStrategy.values())
                     + ").");
           } else if (colPol.distinguishing() && colPol.redactionStrategy() == null) {
+            validateSynthesiseType(table, column, colPol, failures);
             validateJitterType(table, column, colPol, failures);
+          } else if (colPol.distinguishing()) {
+            validateRedactionFits(table, column, colPol, failures);
           }
         } else if (colPol.role() == ColumnRole.DIRECT_ID) {
           // No implicit ALTEREGO_GENERIC default (ADR-0029): a DIRECT_ID with no declared
@@ -263,6 +267,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         }
       }
     }
+    validateCoherenceWindows(table, tablePolicy, failures);
     allSuggestions.put(table.tableName(), tableSuggestions);
 
     if (!unclassifiedMessages.isEmpty()) {
@@ -371,15 +376,15 @@ public final class SchemaDiscoveryStage implements PipelineStage {
 
   /**
    * Fail-closed guard for {@code SYNTHESISE}-by-type (SPEC Appendix B, ADR-0031): a {@code
-   * QUASI_ID} that is synthesised (its strategy is {@code SYNTHESISE}, or absent - the default)
-   * from a source type with no built-in <em>fictional</em> generator, and with no typed {@code
-   * directIdStrategy} hint, would silently fall back to shape-preserving fabrication with no
-   * fictionality guarantee - the same unmade-decision problem ADR-0029 already closed for {@code
-   * DIRECT_ID}. That is forbidden; the issue is appended to {@code failures} rather than thrown
-   * immediately - see {@link #validateTablePolicy}. A temporal type ({@link #isTemporalType}) has a
-   * type-matched shift primitive and needs no hint; a character type ({@link #isCharacterType})
-   * shape-preserves only, so it always needs one; anything else has no mapping at all and always
-   * needs one.
+   * QUASI_ID} or distinguishing {@code SENSITIVE} column that is synthesised (its strategy is
+   * {@code SYNTHESISE}, or absent - the default) from a source type with no built-in
+   * <em>fictional</em> generator, and with no typed {@code directIdStrategy} hint, would silently
+   * fall back to shape-preserving fabrication with no fictionality guarantee - the same
+   * unmade-decision problem ADR-0029 already closed for {@code DIRECT_ID}. That is forbidden; the
+   * issue is appended to {@code failures} rather than thrown immediately - see {@link
+   * #validateTablePolicy}. A temporal type ({@link #isTemporalType}) has a type-matched shift
+   * primitive and needs no hint; a character type ({@link #isCharacterType}) shape-preserves only,
+   * so it always needs one; anything else has no mapping at all and always needs one.
    */
   private void validateSynthesiseType(
       SchemaInspector.TableMetadata table,
@@ -397,7 +402,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
     }
     if (isCharacterType(sqlType)) {
       failures.add(
-          "QUASI_ID column '"
+          colPol.role()
+              + " column '"
               + column
               + "' in table '"
               + table.tableName()
@@ -407,7 +413,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               + ". SHAPE_PRESERVING keeps the shape of the original, so its values may look real.");
     } else {
       failures.add(
-          "QUASI_ID column '"
+          colPol.role()
+              + " column '"
               + column
               + "' in table '"
               + table.tableName()
@@ -449,6 +456,120 @@ public final class SchemaDiscoveryStage implements PipelineStage {
             + ", which only works on a date or timestamp, but its type is "
             + jdbcTypeName(sqlType)
             + ". Use quasiIdStrategy: SYNTHESISE instead.");
+  }
+
+  /**
+   * Fail-closed guard for a {@code coherenceGroup} on a column that is not moved by {@code
+   * JITTER_DAYS}. Only that strategy uses a shared delta, so with any other the dates the author
+   * linked would move separately and could end up in the wrong order (SPEC §4.2).
+   */
+  private static void validateCoherenceGroup(
+      SchemaInspector.TableMetadata table,
+      String column,
+      ColumnPolicy colPol,
+      List<String> failures) {
+    if (colPol.coherenceGroup() == null || usesCoherenceGroup(colPol)) {
+      return;
+    }
+    failures.add(
+        "column '"
+            + column
+            + "' in table '"
+            + table.tableName()
+            + "' has a coherenceGroup, which only works with quasiIdStrategy: JITTER_DAYS on a"
+            + " column that is replaced. Dates in the group would not move together. Use"
+            + " quasiIdStrategy: JITTER_DAYS, or remove coherenceGroup if the dates need not stay"
+            + " in order.");
+  }
+
+  /** Whether the load stage moves this column by its group's shared delta. */
+  private static boolean usesCoherenceGroup(ColumnPolicy colPol) {
+    return colPol.coherenceGroup() != null
+        && colPol.quasiIdStrategy() == QuasiIdStrategy.JITTER_DAYS
+        && (colPol.role() == ColumnRole.QUASI_ID
+            || (colPol.role() == ColumnRole.SENSITIVE
+                && Boolean.TRUE.equals(colPol.distinguishing())
+                && colPol.redactionStrategy() == null));
+  }
+
+  /**
+   * Fail-closed guard for columns of one table that share a {@code coherenceGroup} but not a {@code
+   * jitterDays}. The delta is drawn from the column's own window, so different windows give
+   * different deltas for the same row (SPEC §4.2).
+   */
+  private static void validateCoherenceWindows(
+      SchemaInspector.TableMetadata table, TablePolicy tablePolicy, List<String> failures) {
+    java.util.Map<String, java.util.Map<String, Integer>> windows = new java.util.TreeMap<>();
+    for (String column : table.columns()) {
+      tablePolicy
+          .column(column)
+          .filter(SchemaDiscoveryStage::usesCoherenceGroup)
+          .ifPresent(colPol ->
+              windows
+                  .computeIfAbsent(
+                      colPol.coherenceGroup(), group -> new java.util.LinkedHashMap<>())
+                  .put(column, TableTransformLoadStage.jitterWindow(colPol)));
+    }
+    windows.forEach((group, days) -> {
+      if (new java.util.HashSet<>(days.values()).size() > 1) {
+        failures.add(
+            "table '"
+                + table.tableName()
+                + "' has different jitterDays within coherenceGroup '"
+                + group
+                + "' ("
+                + days.entrySet().stream()
+                    .map(e -> e.getKey() + ": " + e.getValue())
+                    .collect(java.util.stream.Collectors.joining(", "))
+                + "), so the dates would not move together. Give every column in the group the same"
+                + " jitterDays.");
+      }
+    });
+  }
+
+  /**
+   * Fail-closed guard for a redaction that would write null to a column that does not accept it,
+   * which would otherwise end the run part-way through the load.
+   */
+  private static void validateRedactionFits(
+      SchemaInspector.TableMetadata table,
+      String column,
+      ColumnPolicy colPol,
+      List<String> failures) {
+    Integer sqlType = table.columnTypes() == null ? null : table.columnTypes().get(column);
+    if (!table.notNullColumns().contains(column)
+        || !TableTransformLoadStage.redactsToNull(colPol.redactionStrategy(), sqlType)) {
+      return;
+    }
+    String remedy;
+    if (table.foreignKeyToOtherSchema(column).isPresent()) {
+      remedy =
+          "Use role PAYLOAD to keep the real key, if the target's copy of the table it points to"
+              + " has the same keys.";
+    } else if (table.foreignKeys().containsKey(column)) {
+      remedy = "It is a foreign key, so use role FOREIGN_KEY.";
+    } else if (table.primaryKeyColumns().contains(column)) {
+      remedy = "It is part of the primary key, so use role PRIMARY_KEY.";
+    } else if (table.uniqueCandidateKeys().contains(column)) {
+      remedy = "Its values must be unique, so use role UNIQUE_CANDIDATE_KEY.";
+    } else if (sqlType == null || TableTransformLoadStage.hasRedactedConstant(sqlType)) {
+      remedy = "Use redactionStrategy: CONSTANT, which writes the same placeholder in every row.";
+    } else {
+      remedy =
+          "There is no placeholder for its type ("
+              + jdbcTypeName(sqlType)
+              + "), so either allow nulls in it in both databases, or leave the table out of the"
+              + " policy.";
+    }
+    failures.add(
+        "column '"
+            + column
+            + "' in table '"
+            + table.tableName()
+            + "' would be emptied by redactionStrategy: "
+            + colPol.redactionStrategy()
+            + ", but it does not allow nulls. "
+            + remedy);
   }
 
   /** Whether a role is reserved: it has no transformation yet (SPEC §4.1). */

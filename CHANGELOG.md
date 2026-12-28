@@ -23,6 +23,29 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Changed
+
+- **incognito:** `SchemaInspector.TableMetadata` has a new last component, `notNullColumns`. The
+  earlier constructors still work and leave it empty.
+
+### Fixed
+
+- **incognito:** `validate` and `run` now refuse four kinds of policy that they accepted before and
+  that went wrong later. **A policy that passes today can be refused**; the message names the column
+  and says what to write instead.
+  - A `coherenceGroup` on a column that does not use `JITTER_DAYS`. It was ignored, so linked dates
+    could end up in the wrong order. Use `JITTER_DAYS`, or remove the `coherenceGroup`.
+  - Columns of one table in the same `coherenceGroup` with different `jitterDays`. They moved by
+    different amounts, with the same result. Give them the same `jitterDays`.
+  - A `SENSITIVE` text or number column with `quasiIdStrategy: SYNTHESISE` and no
+    `directIdStrategy`. It silently used `SHAPE_PRESERVING`, whose values may look real. Write the
+    `directIdStrategy` you want, which can still be `SHAPE_PRESERVING`.
+  - A `redactionStrategy` that would empty a `NOT NULL` column: `CLEAR`, or any of them on a type
+    with no placeholder, such as `bytea`. The run failed part-way through the load. Use `CONSTANT`
+    where the type allows it.
+- **incognito:** `distinguishingLint: OFF` and `structuralUniqueness: OFF` now work without quotes.
+  YAML reads a bare `OFF` as `false`, so they were refused with a message that suggested `OFF`.
+
 ## [3.3.1] - 2026-12-26
 
 ### Fixed

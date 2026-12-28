@@ -310,7 +310,9 @@ public class YamlPolicyParser {
       if (raw == null) {
         return;
       }
-      String wanted = String.valueOf(raw).toUpperCase(Locale.ROOT);
+      // YAML reads an unquoted OFF as the boolean false.
+      String wanted =
+          Boolean.FALSE.equals(raw) ? "OFF" : String.valueOf(raw).toUpperCase(Locale.ROOT);
       for (E candidate : allowed) {
         if (nameOf.apply(candidate).equals(wanted)) {
           setter.accept(candidate);
