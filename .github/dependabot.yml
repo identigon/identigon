@@ -1,6 +1,7 @@
 # Keep dependency versions current across the monorepo. Gradle picks up the root build plus all
 # three subprojects (alterego/incognito/effigies) from the single root directory; github-actions
-# covers the pinned SHAs (with their trailing `# vX.Y.Z` comments) in .github/workflows/.
+# covers the pinned SHAs (with their trailing `# vX.Y.Z` comments) in .github/workflows/. The
+# cooldown leaves a new release a week to settle, or be withdrawn; security updates ignore it.
 version: 2
 updates:
   - package-ecosystem: "gradle"
@@ -10,6 +11,8 @@ updates:
       day: "thursday"
       time: "20:05"
       timezone: "Europe/London"
+    cooldown:
+      default-days: 7
 
   # The PostgreSQL image tag shared by the quickstart scripts and incognito's Testcontainers tests.
   - package-ecosystem: "docker"
@@ -19,6 +22,8 @@ updates:
       day: "thursday"
       time: "20:05"
       timezone: "Europe/London"
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -27,3 +32,21 @@ updates:
       day: "thursday"
       time: "20:05"
       timezone: "Europe/London"
+    cooldown:
+      default-days: 7
+
+  # The hooks in .pre-commit-config.yaml. Keep the `# frozen:` comments there: without one,
+  # Dependabot moves a pinned commit to the tip of the default branch instead of a release. CI runs
+  # the hooks except those its SKIP list names, so check those by hand on the pull request's branch.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "thursday"
+      time: "20:05"
+      timezone: "Europe/London"
+    cooldown:
+      default-days: 7
+    ignore:
+      # ADR-0038 names the adopted release, so moving to another is a deliberate step.
+      - dependency-name: "*doc-kit*"

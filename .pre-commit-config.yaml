@@ -4,6 +4,8 @@
 # `prek install` / `pre-commit install` wire only the pre-commit hook type unless told otherwise,
 # which would leave the commit-msg hook below installed but never invoked.
 default_install_hook_types: [pre-commit, commit-msg]
+# Keeps the hooks that name no stage out of commit-msg.
+default_stages: [pre-commit]
 
 repos:
   - repo: local
@@ -38,8 +40,15 @@ repos:
   # (the licences, a doc-kit link, a gitleaks fingerprint naming an old package). Hooks v0.4.0 skip
   # the decisions index itself. check-pii-files and check-pii-history run by hand:
   # `prek run --stage manual check-pii-files --all-files`, and the same for check-pii-history.
+  #
+  # gitleaks, actionlint and check-links run the program on PATH (`scoop install gitleaks actionlint
+  # lychee`, or `brew install`). gitleaks scans the staged changes; gitleaks-history scans every
+  # commit, by hand: `prek run --stage manual gitleaks-history`. actionlint checks the workflows,
+  # with ShellCheck on each `run:` step where that is on PATH. check-links runs by hand, because
+  # external sites fail for reasons unrelated to a commit:
+  # `prek run --stage manual check-links --all-files`.
   - repo: https://github.com/dconneely/hooks
-    rev: e2b1dd1b9b6b72a44f9aecd3b9dc2afeca0e886f # frozen: v0.4.1
+    rev: 7c97245ef1fae31fc626ab0c69d1c0caaeb9a5c9 # frozen: v0.6.0
     hooks:
       - id: lint-commit-msg
       - id: format-markdown
@@ -68,24 +77,13 @@ repos:
         id: check-pii-files
       - <<: *check-pii
         id: check-pii-history
-
-  # Secret scanning - apt for a privacy pipeline (alterego/incognito) and its authoring CLI
-  # (effigies).
-  #
-  # gitleaks-system, not the default gitleaks, which builds the binary from source with Go on
-  # first run: that produces an unsigned, reputation-less executable in AppData, which Windows
-  # Smart App Control blocks outright (os error 4551). Needs gitleaks on PATH (`scoop install
-  # gitleaks`, `brew install gitleaks`, or a release binary).
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
-    hooks:
-      - id: gitleaks-system
-        # `gitleaks git --staged` reads the staged diff itself and takes at most one path, so
-        # passing it the changed filenames makes it exit with "accepts at most 1 arg(s)".
-        pass_filenames: false
+      - id: gitleaks
+      - id: gitleaks-history
+      - id: actionlint
+      - id: check-links
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       # Frozen test vectors and vendored third-party fixtures must stay byte-identical to what was
       # generated/fetched -- AGENTS.md's hard invariant for the vectors, and SOURCES.md's recorded
@@ -127,26 +125,12 @@ repos:
   # shellcheck catches the GNU-isms that would fail there. Python-packaged (shellcheck-py), not
   # the Docker variant - no separate binary install needed.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda # frozen: v0.12.0.1
     hooks:
       - id: shellcheck
         # gradlew has the same #!/bin/sh shebang, but it's Gradle-vendored boilerplate, not ours
         # to fix shellcheck findings in.
         exclude: ^gradlew$
-
-  # Link rot, on demand only: `prek run --hook-stage manual lychee` (or `pre-commit run
-  # --hook-stage manual lychee`). Deliberately NOT on commit - external hosts fail for reasons
-  # unrelated to the change under review, and a hook that blocks a commit over someone else's
-  # downed server just gets bypassed.
-  #
-  # --method get, not the default HEAD: some hosts answer HEAD with an error and GET with 200.
-  # Needs lychee on PATH (`scoop install lychee`, `brew install lychee`, or a release binary).
-  - repo: https://github.com/lycheeverse/lychee
-    rev: lychee-v0.24.2
-    hooks:
-      - id: lychee-system
-        stages: [manual]
-        args: [--no-progress, --method, get, --max-concurrency, "4"]
 
   # The documentation kit's structure check and its three pattern checks on decision records and
   # banners, pinned to the release the adoption record (ADR-0038) names. CI skips doc-kit-check
@@ -171,11 +155,3 @@ repos:
         language: pygrep
         entry: '\x00'
         files: \.(java|kts|toml|md|ya?ml|sql|py|sh|ps1)$
-
-      # Checks the workflows, including ShellCheck on each `run:` step where ShellCheck is on PATH. Needs
-      # actionlint on PATH (`scoop install actionlint`).
-      - id: actionlint
-        name: actionlint (GitHub Actions workflows)
-        language: system
-        entry: actionlint
-        files: ^\.github/workflows/[^/]+\.ya?ml$

@@ -22,7 +22,7 @@ jobs:
 
       - name: Install prek and gitleaks
         env:
-          # Keep GITLEAKS_VERSION in step with the gitleaks rev in .pre-commit-config.yaml.
+          # Dependabot does not update these two: change them together.
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
@@ -50,7 +50,7 @@ jobs:
           fi
           echo "range=$range" >> "$GITHUB_OUTPUT"
 
-      # gitleaks-system scans staged changes only, which is nothing in CI, so it is skipped from the
+      # The gitleaks hook scans staged changes only, which is nothing in CI, so it is skipped from the
       # hook run and gitleaks scans the change's commits directly instead. Not the whole history:
       # alterego's frozen test vectors are public hex values that trip generic-api-key. check-pii
       # also reads only the staged diff, and its patterns are on each committer's machine.
@@ -59,7 +59,7 @@ jobs:
       # here, so it runs on commit only.
       - name: Hooks (all files)
         env:
-          SKIP: spotless-apply,compile,gitleaks-system,check-pii,doc-kit-check,actionlint
+          SKIP: spotless-apply,compile,gitleaks,check-pii,doc-kit-check,actionlint
         run: prek run --all-files --show-diff-on-failure
 
       - name: Secret scan (this change's commits)

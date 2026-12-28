@@ -4,5 +4,8 @@
 
 *.bat text eol=crlf
 
+# Show the enclosing heading in diff hunk headers.
+*.md diff=markdown
+
 *.jar binary
 gradle/wrapper/gradle-wrapper.jar binary
