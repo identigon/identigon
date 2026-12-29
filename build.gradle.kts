@@ -35,6 +35,11 @@ val dockerAvailable = try {
     false
 }
 
+// Tests that need Docker skip themselves without it. CI sets this on Linux, where Docker is always
+// expected, so that a skipped test fails the build there.
+val failOnSkippedTests =
+    providers.gradleProperty("failOnSkippedTests").map { it.toBoolean() }.getOrElse(false)
+
 // The generated `libs` accessor resolves against whichever project is in scope, and inside
 // `subprojects` that is a subproject whose own accessor isn't wired up yet - so capture the root's.
 val catalog = libs
@@ -99,6 +104,31 @@ subprojects {
             addBooleanOption("Xwerror", true)
             // The default cap of 100 would truncate the reported list under Xwerror.
             addStringOption("Xmaxwarns", "1000")
+        }
+    }
+
+    tasks.withType<Test>().configureEach {
+        // An input, so that a result recorded while skips were allowed is not reused.
+        inputs.property("failOnSkippedTests", failOnSkippedTests)
+        if (failOnSkippedTests) {
+            val skipped = java.util.concurrent.ConcurrentSkipListSet<String>()
+            addTestListener(object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+                override fun beforeTest(test: TestDescriptor) = Unit
+                override fun afterSuite(suite: TestDescriptor, result: TestResult) = Unit
+                override fun afterTest(test: TestDescriptor, result: TestResult) {
+                    if (result.resultType == TestResult.ResultType.SKIPPED) {
+                        skipped.add("${test.className}.${test.name}")
+                    }
+                }
+            })
+            doLast {
+                if (skipped.isNotEmpty()) {
+                    throw GradleException(
+                        "${skipped.size} skipped tests, but failOnSkippedTests is set:\n  "
+                            + skipped.joinToString("\n  "))
+                }
+            }
         }
     }
 

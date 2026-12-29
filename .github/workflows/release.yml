@@ -58,6 +58,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build
+        env:
+          ORG_GRADLE_PROJECT_failOnSkippedTests: true # as in _build.yml
         run: ./gradlew build
 
       - name: Publish to GitHub Packages

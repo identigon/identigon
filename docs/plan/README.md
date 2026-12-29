@@ -14,22 +14,6 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
-## Fail the Linux CI build if a PostgreSQL test is skipped
-
-**Type:** debt - **Importance:** medium - **Effort:** low
-
-The PostgreSQL tests skip themselves when Testcontainers cannot reach Docker. The Windows and macOS
-runners rely on that, but on Linux only the coverage minimum would show that they had not run. Make
-a skipped test fail the Linux job directly.
-
-## Stop a macOS runner shortage blocking the snapshot packages
-
-**Type:** debt - **Importance:** low - **Effort:** low
-
-`Publish` in `main.yml` waits for the build on all three systems, so when GitHub has no macOS runner
-the run fails and nothing is published, although Linux and Windows passed. Keep testing on macOS
-without making the publish depend on it.
-
 ## Give the generator for a `QUASI_ID` column its own setting
 
 **Type:** feature - **Importance:** low - **Effort:** medium **Project:** incognito

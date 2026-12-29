@@ -58,7 +58,8 @@ deliberately does not cover.
 
 - **Testcontainers PostgreSQL** backs every integration/E2E test; tests **skip gracefully** where
   Docker is unavailable. On Docker Engine 29.x set `TESTCONTAINERS_RYUK_DISABLED=true`. If Docker is
-  running but the tests were skipped, the build fails its coverage check.
+  running but the tests were skipped, the build fails its coverage check. In CI, a skipped test
+  fails the Linux build; `-PfailOnSkippedTests=true` does the same locally.
 - **Walking skeleton (Gate A):** one end-to-end vertical slice (discover -> transform -> load ->
   verify) against a real container, proving the whole pipeline before feature work.
 - **Fail-closed** is tested directly: an unclassified column, or a `SENSITIVE` column with no

@@ -23,6 +23,13 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Changed
+
+- CI fails the Linux build, including the release build, if any test is skipped. The PostgreSQL
+  tests skip themselves without Docker, and only the coverage minimum would have shown it.
+- Pushes to `main` are tested on macOS in a separate workflow, `Main (macOS)`, so the snapshot
+  packages are published without waiting for a macOS runner.
+
 ## [3.6.0] - 2026-12-29
 
 ### Changed

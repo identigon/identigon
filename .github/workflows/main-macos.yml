@@ -1,0 +1,24 @@
+name: Main (macOS)
+
+# Separate from main.yml because macOS runners can be unavailable for hours: in the same workflow,
+# a waiting macOS job would hold up the publish or the next push's run.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false # a newer push does not discard a result already under way
+
+jobs:
+  build:
+    name: "Build"
+    uses: ./.github/workflows/_build.yml
+    with:
+      systems: '["macos-latest"]'
+      hooks: false # main.yml runs them
+    permissions:
+      contents: read

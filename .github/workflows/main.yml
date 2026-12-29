@@ -15,6 +15,9 @@ jobs:
   build:
     name: "Build"
     uses: ./.github/workflows/_build.yml
+    with:
+      # macOS is tested by main-macos.yml, so waiting for one of its runners cannot delay a publish.
+      systems: '["ubuntu-latest", "windows-latest"]'
     permissions:
       contents: read
 
