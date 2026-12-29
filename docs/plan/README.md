@@ -14,25 +14,6 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
-## Describe failed and interrupted runs on the site
-
-**Type:** docs - **Importance:** high - **Effort:** low **Project:** identigon.github.io
-
-Publish with the 3.6.0 release, because the site describes the released version. The getting-started
-page has to say that the target needs the source's foreign keys as well as its tables; that `run`
-exits `1` if the copy fails verification and leaves the rows in the target; that an interrupted run
-cannot be resumed; and that an earlier report is renamed to `dpia-report.previous.*`, so a run that
-did not finish leaves no report.
-
-## Bring `docs/testing.md` and the quickstart up to date
-
-**Type:** docs - **Importance:** medium - **Effort:** low
-
-`docs/testing.md` does not mention the tests for interrupted runs, for reading the source at one
-moment or for a failed `run` command, and does not say that skipping the PostgreSQL tests while
-Docker is running fails the coverage check. `quickstart/README.md` does not say that `run` renames
-an earlier report, or that it exits `1` if the copy fails verification.
-
 ## Fail the Linux CI build if a PostgreSQL test is skipped
 
 **Type:** debt - **Importance:** medium - **Effort:** low

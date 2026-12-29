@@ -57,7 +57,8 @@ deliberately does not cover.
 ### incognito
 
 - **Testcontainers PostgreSQL** backs every integration/E2E test; tests **skip gracefully** where
-  Docker is unavailable. On Docker Engine 29.x set `TESTCONTAINERS_RYUK_DISABLED=true`.
+  Docker is unavailable. On Docker Engine 29.x set `TESTCONTAINERS_RYUK_DISABLED=true`. If Docker is
+  running but the tests were skipped, the build fails its coverage check.
 - **Walking skeleton (Gate A):** one end-to-end vertical slice (discover -> transform -> load ->
   verify) against a real container, proving the whole pipeline before feature work.
 - **Fail-closed** is tested directly: an unclassified column, or a `SENSITIVE` column with no
@@ -75,6 +76,11 @@ deliberately does not cover.
   the same table names, foreign keys and rows of its own. The decoy must come through unchanged, on
   success and on failure, as a superuser and as a plain table owner, whichever schema comes first in
   `search_path`.
+- **Interrupted runs:** `InterruptedRunE2ETest` loses the source or target connection, throws a JVM
+  error, or kills the process part-way through a load, then checks what the target holds and whether
+  the next run accepts it.
+- **A source in use:** `ConsistentSourceE2ETest` changes the source during a run, and checks that
+  the copy shows it as it was when the run started.
 - **Benchmark suites:** real schemas from `src/test/resources/benchmarks/` - PetClinic, Pagila,
   Northwind, Employees, and Chinook - each exercising a distinct shape (composite PKs, self-ref
   cycles, opaque types, temporal HR data) not covered by the standalone Testcontainers tests alone.
@@ -91,6 +97,8 @@ deliberately does not cover.
   (`DiscoverCommandTest`, `ScaffoldCommandTest`, `ValidateCommandTest`, `RunCommandTest`).
 - `MultipleSchemasTest` takes one policy from `scaffold` through `validate` to `run`, over a schema,
   table and column whose names need quoting.
+- `RunCommandFailureTest` checks that a run which fails, or whose copy fails verification, exits
+  with an error and leaves no earlier report in place.
 - `PolicyInferrer`'s naming-heuristic suggestions and `SimpleDataSource`'s connection handling each
   have their own unit test. No Testcontainers here - effigies delegates all engine behaviour to
   `incognito`, which is where that coverage lives.

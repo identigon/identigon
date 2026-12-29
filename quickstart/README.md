@@ -190,7 +190,8 @@ Worth checking for yourself:
 
 `run` also writes `dpia-report.html`, `dpia-report.json`, and `dpia-report.md` in the working
 directory - open the HTML one for a presentation-ready accountability report covering every column's
-classification and a sample of illustrative (never real) fabricated values.
+classification and a sample of illustrative (never real) fabricated values. Reports from an earlier
+run are renamed to `dpia-report.previous.*`. `run` exits `0` only if the copy passed verification.
 
 ## Cleaning up
 
