@@ -14,6 +14,41 @@ starting shape.
 - **Project** - optional: `alterego`, `incognito`, `effigies` or `identigon.github.io`, for an entry
   scoped to one subproject or repository; an untagged entry is cross-cutting.
 
+## Describe failed and interrupted runs on the site
+
+**Type:** docs - **Importance:** high - **Effort:** low **Project:** identigon.github.io
+
+Publish with the 3.6.0 release, because the site describes the released version. The getting-started
+page has to say that the target needs the source's foreign keys as well as its tables; that `run`
+exits `1` if the copy fails verification and leaves the rows in the target; that an interrupted run
+cannot be resumed; and that an earlier report is renamed to `dpia-report.previous.*`, so a run that
+did not finish leaves no report.
+
+## Bring `docs/testing.md` and the quickstart up to date
+
+**Type:** docs - **Importance:** medium - **Effort:** low
+
+`docs/testing.md` does not mention the tests for interrupted runs, for reading the source at one
+moment or for a failed `run` command, and does not say that skipping the PostgreSQL tests while
+Docker is running fails the coverage check. `quickstart/README.md` does not say that `run` renames
+an earlier report, or that it exits `1` if the copy fails verification.
+
+## Fail the Linux CI build if a PostgreSQL test is skipped
+
+**Type:** debt - **Importance:** medium - **Effort:** low
+
+The PostgreSQL tests skip themselves when Testcontainers cannot reach Docker. The Windows and macOS
+runners rely on that, but on Linux only the coverage minimum would show that they had not run. Make
+a skipped test fail the Linux job directly.
+
+## Stop a macOS runner shortage blocking the snapshot packages
+
+**Type:** debt - **Importance:** low - **Effort:** low
+
+`Publish` in `main.yml` waits for the build on all three systems, so when GitHub has no macOS runner
+the run fails and nothing is published, although Linux and Windows passed. Keep testing on macOS
+without making the publish depend on it.
+
 ## Give the generator for a `QUASI_ID` column its own setting
 
 **Type:** feature - **Importance:** low - **Effort:** medium **Project:** incognito
@@ -36,7 +71,7 @@ stores, and in the policy's `tables:` keys, so it needs an ADR.
 
 **Type:** debt - **Importance:** medium - **Effort:** high **Project:** incognito
 
-Both are about 1,200 lines, held under PMD only by excluding its size and complexity rules.
+Both are over 1,200 lines, held under PMD only by excluding its size and complexity rules.
 `VerificationStage.process` alone runs six independent checks in ~470 lines, nine fictionality
 checks are near-copies of one query, and every column transformer takes eight parameters. Proposed
 split in `docs/plan/incognito-split-large-stages.md`.
@@ -62,17 +97,6 @@ evidence of how memory grows with row count, how fast a large clone runs, or whe
 heap. Add a generated large-volume benchmark (tens of millions of rows, wide FK fan-out) that
 records peak heap and rows per second, and publish the numbers with a sizing rule of thumb. This is
 the evidence the persisted `RedisKeyTranslationStore` entry needs before it moves up.
-
-## Make human review of agent-drafted policies explicit
-
-**Type:** docs - **Importance:** medium - **Effort:** low
-
-The `identigon-policy-author` skill already never assigns a role without confirmation, but the docs
-don't say where the trust boundary is. Say plainly in the quickstart, the skill and the site that an
-agent only helps draft `policy.yaml`: a person reviews and owns every classification, and safety
-comes from the deterministic parts - the checked-in policy, `validate`, fail-closed `run`, and the
-source-value survival checks - never from the agent. A plausible wrong classification has privacy
-consequences.
 
 ## Record-level cross-field coherence in policies
 

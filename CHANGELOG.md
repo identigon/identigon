@@ -33,6 +33,10 @@ restating them here too would be the same fact in two places.
   without a message.
 - **incognito:** `IncognitoCleanUpHandler.compensate` returns what still has to be put right in the
   target, if anything. Code compiled against an earlier version must be recompiled.
+- The documentation now says that a person reviews and owns every classification, and that no check
+  flags real personal data in an ordinary column marked `PAYLOAD`. The `identigon-policy-author`
+  skill also asks before choosing a column's settings, and ends by listing the columns that keep
+  their real values.
 
 ### Fixed
 

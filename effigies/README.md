@@ -30,9 +30,11 @@ Two boundaries are deliberate and load-bearing:
   YAML is the durable, checked-in, reviewable artifact; Effigies helps you write it, then gets out
   of the way.
 - **Fail-closed survives.** Effigies never assigns a column role behind your back. It _suggests_; an
-  unclassified column still aborts the run (incognito's fail-closed contract, ADR-0017). The DPIA
-  report incognito emits - source-value survival, misdeclaration lint, structural findings, and the
-  illustrative sample rows - is the safety net that catches a bad classification.
+  unclassified column still aborts the run (incognito's fail-closed contract, ADR-0017). A person
+  reviews and owns every classification. The DPIA report incognito emits - source-value survival,
+  misdeclaration lint, structural findings, and the illustrative sample rows - helps with that
+  review, but does not catch every mistake: no check flags real personal data in an ordinary column
+  marked `PAYLOAD`.
 - **Metadata only.** Schema discovery and any artifact Effigies produces for a human or an agent
   carry schema _metadata_ (names, types, the FK graph) - never sampled real values. Authoring works
   from the schema, not the data.
@@ -83,6 +85,9 @@ agent will:
 - Read your scaffolded `policy.yaml`.
 - Batch related columns (e.g., all audit timestamps) to prevent fatigue.
 - Ask for your explicit confirmation before applying roles (maintaining the fail-closed guarantee).
+- List the columns that keep their real values, for you to review before a run.
+
+The agent only drafts. You are responsible for every classification in the finished `policy.yaml`.
 
 ### 3. Validate (optional pre-flight)
 

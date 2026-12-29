@@ -53,7 +53,14 @@ stops - leaving a draft policy at `.quickstart-work/policy.draft.yaml` and print
 prompt for your AI coding assistant. Ask it (Claude Code, Antigravity, Copilot, or any other
 Agent-Skill-compatible assistant) to use the `identigon-policy-author` skill on that draft; it
 interviews you, batching related columns so you're not answering one question per column, and never
-assigns anything without your confirmation. Once every column is classified:
+assigns anything without your confirmation.
+
+The assistant only helps to draft the policy. You review and own every classification, so read the
+finished file before you run it, above all the columns that keep their real values (`PAYLOAD`, and
+`SENSITIVE` with `distinguishing: false`). `validate` and `run` refuse a column with no role, but
+they cannot tell that a role is wrong: a column of real names marked `PAYLOAD` is copied as it is.
+
+Once every column is classified:
 
 ```sh
 ./run-quickstart.sh run
@@ -131,8 +138,8 @@ data; `run` stops if any column has no role. Where it recognises a key or a colu
 `phone`, `date_of_birth`, `nino`, ...), it writes a suggestion and the reason beside the blank
 setting. Columns it doesn't recognise (`bank_account`, `notes`, ...) are marked
 `needs your decision`. Normally this is where you'd hand the draft to the
-[Agent Skill](../.agents/skills/identigon-policy-author/) to finish interactively; this example
-skips straight to the finished result in `policy.yaml`.
+[Agent Skill](../.agents/skills/identigon-policy-author/) to finish interactively, then review the
+result yourself; this example skips straight to the finished result in `policy.yaml`.
 
 ## 4. Validate the policy
 
