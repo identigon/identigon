@@ -29,8 +29,8 @@ current setting would have to stay as a deprecated alias.
 The spec assumes an offline snapshot (§1.3) but nothing provides one: each table and each
 verification query opens its own READ COMMITTED source connection, so against a live database a
 child row committed after its parent table was read aborts the run (no key translation), and
-source-versus-target verification compares different moments. Needs an ADR choosing between one
-shared `REPEATABLE READ` connection and an exported snapshot. See
+source-versus-target verification compares different moments. Implement ADR-0040: one shared,
+read-only `REPEATABLE READ` connection that locks the tables first. Tests and caveats in
 `docs/plan/incognito-consistent-source-snapshot.md`.
 
 ## Clone several schemas in one run

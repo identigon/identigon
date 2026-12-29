@@ -37,8 +37,8 @@ Pointed at a live database, that goes wrong in two ways:
    that the source must be quiescent, and do nothing in code. Cheapest; leaves the failure mode in
    place.
 
-Option 1 or 2 is a real choice with trade-offs (portability versus future parallelism) - record it
-in an ADR. Either way, update spec §1.3 to say what the engine now guarantees.
+ADR-0040 chooses option 1, and adds a lock on every covered table before the first query. Update
+spec §1.3 to say what the engine now guarantees.
 
 ## 3. Caveats to handle or document
 
