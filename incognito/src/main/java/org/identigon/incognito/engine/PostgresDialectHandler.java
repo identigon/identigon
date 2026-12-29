@@ -42,6 +42,26 @@ public final class PostgresDialectHandler implements DialectHandler {
   private static final String SQLSTATE_INSUFFICIENT_PRIVILEGE = "42501";
 
   @Override
+  public boolean beginSnapshot(Connection sourceConn, List<String> tables) throws SQLException {
+    sourceConn.setReadOnly(true);
+    sourceConn.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+    sourceConn.setAutoCommit(false);
+    if (!tables.isEmpty()) {
+      // Must be the first statement. The snapshot starts at the first query, and a table rewritten
+      // after that but before it is read would look empty (ADR-0040). Writers are not blocked.
+      try (Statement stmt = sourceConn.createStatement()) {
+        stmt.execute(
+            "LOCK TABLE "
+                + tables.stream()
+                    .map(table -> SqlIdentifiers.quote(schema, table))
+                    .collect(Collectors.joining(", "))
+                + " IN ACCESS SHARE MODE");
+      }
+    }
+    return true;
+  }
+
+  @Override
   public void preLoadTable(Connection targetConn, String tableName) throws SQLException {
     try (Statement stmt = targetConn.createStatement()) {
       // Attempt to use superuser session_replication_role for fast trigger/FK suppression

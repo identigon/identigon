@@ -78,6 +78,7 @@ public final class DefaultIncognitoPipeline implements IncognitoPipeline {
       org.identigon.incognito.core.IncognitoCleanUpHandler.compensate(context);
       throw new IncognitoException("Pipeline execution failed", e);
     } finally {
+      SourceSnapshot.release(context);
       if (saltToClear != null) {
         Arrays.fill(saltToClear, (byte) 0);
       }

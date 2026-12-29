@@ -22,17 +22,6 @@ A `QUASI_ID` column names its generator with `directIdStrategy`, although it is 
 neutral name, such as `generator`, would be right for both roles. Needs a decision record, and the
 current setting would have to stay as a deprecated alias.
 
-## Read the whole source from one consistent snapshot
-
-**Type:** bug - **Importance:** medium - **Effort:** medium **Project:** incognito
-
-The spec assumes an offline snapshot (§1.3) but nothing provides one: each table and each
-verification query opens its own READ COMMITTED source connection, so against a live database a
-child row committed after its parent table was read aborts the run (no key translation), and
-source-versus-target verification compares different moments. Implement ADR-0040: one shared,
-read-only `REPEATABLE READ` connection that locks the tables first. Tests and caveats in
-`docs/plan/incognito-consistent-source-snapshot.md`.
-
 ## Clone several schemas in one run
 
 **Type:** feature - **Importance:** medium - **Effort:** high **Project:** incognito
@@ -61,9 +50,8 @@ call that out in the changelog.
 
 Both are about 1,200 lines, held under PMD only by excluding its size and complexity rules.
 `VerificationStage.process` alone runs six independent checks in ~470 lines, nine fictionality
-checks are near-copies of one query, and every column transformer takes eight parameters. The
-snapshot work above changes every source read in both, so splitting them first shrinks that change.
-Proposed split in `docs/plan/incognito-split-large-stages.md`.
+checks are near-copies of one query, and every column transformer takes eight parameters. Proposed
+split in `docs/plan/incognito-split-large-stages.md`.
 
 ## Say what a run guarantees: de-identification, not proven anonymity
 
@@ -135,8 +123,12 @@ until an entry like the one below proves it.
 
 Oracle is the likeliest candidate for organisations with older estates, then SQL Server. Needs a
 dialect handler, a Testcontainers fixture with a realistic schema (not a clean sample),
-engine-specific type mapping for `SYNTHESISE`/jitter, and the full verification suite passing on
-that engine. Until this lands, portability is not a claim the project makes.
+engine-specific type mapping for `SYNTHESISE`/jitter, the full verification suite passing on that
+engine, and its own way to read the source at one moment (ADR-0040): Oracle needs
+`SET TRANSACTION READ ONLY` as the first statement, before any lock, and locking takes more than the
+`READ` privilege; SQL Server needs `SNAPSHOT` isolation, which the source database must allow. Test
+on each what a table change during the run does. Until this lands, portability is not a claim the
+project makes.
 
 ## Ship `identigon` as a self-contained executable
 

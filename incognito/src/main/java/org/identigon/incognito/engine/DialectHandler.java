@@ -12,6 +12,21 @@ import java.util.List;
 public interface DialectHandler {
 
   /**
+   * Starts a transaction on the source in which every query sees the same moment (SPEC §1.3). If
+   * another session changes the definition of one of {@code tables} before the transaction ends,
+   * either that change waits or reading the table fails; it is never read as empty or in part. How
+   * to provide this differs by engine, so the default does nothing.
+   *
+   * @param sourceConn the source connection, in auto-commit mode
+   * @param tables the tables the run will read
+   * @return whether the transaction was started; if not, the connection is unchanged
+   * @throws SQLException if the transaction cannot be started or a table cannot be locked
+   */
+  default boolean beginSnapshot(Connection sourceConn, List<String> tables) throws SQLException {
+    return false;
+  }
+
+  /**
    * Called before loading a table. Used to suppress foreign key enforcement and user triggers
    * (e.g., via session_replication_role or ALTER TABLE).
    *

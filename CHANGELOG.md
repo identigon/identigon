@@ -28,9 +28,21 @@ restating them here too would be the same fact in two places.
 - **incognito:** `SchemaDiscoveryStage.coverageWarnings` lists the tables that only the policy or
   only the source schema has. **effigies:** `run` now prints them, as `validate` already did, so a
   table renamed since the policy was approved is no longer left out without a message.
+- **incognito:** `DialectHandler.beginSnapshot`, which does nothing unless a dialect overrides it,
+  and `SchemaInspector.discover(Connection, String)`, which inspects through an open connection.
+
+### Changed
+
+- **incognito:** A run now holds an `ACCESS SHARE` lock on every PostgreSQL source table it reads
+  until it ends. Other sessions can still read and write those tables, but a migration that needs an
+  exclusive lock on one waits for the run, and queries that arrive after the migration wait behind
+  it.
 
 ### Fixed
 
+- **incognito:** A run now reads a PostgreSQL source as it was at one moment, so other sessions can
+  write to it meanwhile. A row added after its parent table was read made the run fail, and
+  verification compared the target with later data.
 - **incognito:** `validate` and `run` now refuse a column that keeps its real value but is a foreign
   key to a column whose values are replaced. **A policy that passes today can be refused.** The real
   keys were copied, and could match the wrong row. Use role `FOREIGN_KEY` with `references`.

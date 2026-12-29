@@ -6,17 +6,14 @@ Status: not started. Delete once done and green.
 
 Each is about 1,200 lines, and most of that sits in a few very long methods. PMD's size and
 complexity rules (`GodClass`, `CognitiveComplexity`, `NcssCount`, ...) are excluded in
-`config/pmd/ruleset.xml` to let them pass. The upcoming snapshot work
-(`docs/plan/incognito-consistent-source-snapshot.md`) has to change every source read in both, so
-splitting them first makes that change smaller and easier to review.
+`config/pmd/ruleset.xml` to let them pass.
 
 This is a refactor: no behaviour change, and the Testcontainers E2Es and benchmark suites are the
 safety net - run them with Docker available, not just the no-Docker subset.
 
 ## 2. `VerificationStage` (process is ~470 lines)
 
-`process` runs six independent checks in sequence, each with its own connections and its own slice
-of the report:
+`process` runs six independent checks in sequence, each with its own slice of the report:
 
 1. FK integrity on the target
 2. fictionality of fabricated columns

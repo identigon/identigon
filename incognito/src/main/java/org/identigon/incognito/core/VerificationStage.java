@@ -682,7 +682,9 @@ public final class VerificationStage implements PipelineStage {
       SchemaConnection conn, String tableName, String columnName, int threshold)
       throws SQLException {
 
-    // Try pg_stats first (PostgreSQL only; silently falls through on other databases).
+    // Try pg_stats first (PostgreSQL only; silently falls through on other databases). The
+    // savepoint is because a failed query would otherwise end the run's source snapshot.
+    java.sql.Savepoint beforeLookup = conn.shared() ? conn.connection().setSavepoint() : null;
     try (PreparedStatement stmt =
         conn.prepareStatement(
             "SELECT n_distinct FROM pg_stats"
@@ -704,6 +706,9 @@ public final class VerificationStage implements PipelineStage {
     } catch (SQLException e) {
       // Not PostgreSQL, or pg_stats not accessible - pg_stats is only an optimisation, never the
       // privacy gate (SPEC §4.1), so fall through to the exact count. Surface at DEBUG only.
+      if (beforeLookup != null) {
+        conn.connection().rollback(beforeLookup);
+      }
       LOG.log(
           System.Logger.Level.DEBUG,
           "pg_stats pre-filter unavailable for {0}.{1} (SQLState {2}); using exact COUNT(DISTINCT)",

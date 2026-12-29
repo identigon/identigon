@@ -257,10 +257,29 @@ public class SchemaInspector {
    */
   public Discovery discover(DataSource dataSource, String requestedSchema)
       throws IncognitoException.SchemaException {
+    try (Connection connection = dataSource.getConnection()) {
+      return discover(connection, requestedSchema);
+    } catch (SQLException e) {
+      throw new IncognitoException.SchemaException("Failed to inspect schema", e);
+    }
+  }
+
+  /**
+   * Inspects one schema on an open connection, within its current transaction if it has one, and
+   * leaves the connection open.
+   *
+   * @param connection the connection to inspect through
+   * @param requestedSchema the schema to inspect, spelt as the catalog reports it, or {@code null}
+   *     for the connection's current schema
+   * @return the schema's tables, and the names of the tables outside it
+   * @throws IncognitoException.SchemaException if JDBC inspection fails, or there is no such schema
+   */
+  public Discovery discover(Connection connection, String requestedSchema)
+      throws IncognitoException.SchemaException {
     List<TableMetadata> tables = new java.util.ArrayList<>();
     Map<String, List<String>> tablesInOtherSchemas = new java.util.TreeMap<>();
     String schema;
-    try (Connection connection = dataSource.getConnection()) {
+    try {
       java.sql.DatabaseMetaData meta = connection.getMetaData();
       String catalog = connection.getCatalog();
       if (requestedSchema != null) {

@@ -95,8 +95,14 @@ win - flag the gap rather than encode new behaviour.
 
 ### 1.3 Operational assumptions
 
-- **Offline snapshot.** Incognito runs against an offline snapshot/staging copy of the production
-  database; correctness and topology preservation are prioritised over throughput.
+- **One moment of the source.** On PostgreSQL, a run reads the whole source as it was at one moment,
+  so other sessions can write to it meanwhile (ADR-0040). Every stage reads through one connection,
+  in a read-only `REPEATABLE READ` transaction that first takes an `ACCESS SHARE` lock on each table
+  it will read. The schema is inspected again under those locks, and that is the schema the policy
+  is checked against. A change that needs an exclusive lock, such as most forms of `ALTER TABLE`,
+  waits until the run ends. A long run also delays vacuum on the source, so prefer a staging copy or
+  a replica of a busy database. On any other engine, nothing may write to the source during a run.
+  Correctness and topology preservation are prioritised over throughput.
 - **Superuser target privileges.** The target account is assumed to hold `SUPERUSER` (or
   `rds_superuser`) so Incognito can `SET session_replication_role = 'replica'` to suppress FK
   enforcement and user triggers during load. Table-owner privileges alone are insufficient for that

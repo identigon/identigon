@@ -64,9 +64,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
 
   @Override
   public StageResult process(PipelineContext context) throws IncognitoException {
-    // 1. Inspect the source database schema.
-    SchemaInspector.Discovery discovery =
-        schemaInspector.discover(context.source(), context.policy().schema());
+    // 1. Fix the moment the run reads the source at, and inspect the source database schema.
+    SchemaInspector.Discovery discovery = SourceSnapshot.begin(context, schemaInspector);
     List<SchemaInspector.TableMetadata> metadata = discovery.tables();
 
     // 2. Validate policy against the discovered schema (fail-closed; SPEC §7.2).

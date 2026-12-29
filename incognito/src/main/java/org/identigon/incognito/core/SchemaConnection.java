@@ -21,11 +21,18 @@ import org.identigon.incognito.policy.AnonymisationPolicy;
  * @param connection the open connection
  * @param schema the policy's {@code schema}, or the connection's current schema if it names none;
  *     {@code null} on a database without schemas
+ * @param shared whether the connection belongs to the run's {@link SourceSnapshot}, so that {@link
+ *     #close} leaves it open for the next reader
  */
-record SchemaConnection(Connection connection, String schema) implements AutoCloseable {
+record SchemaConnection(Connection connection, String schema, boolean shared)
+    implements AutoCloseable {
 
-  /** Connects to the source database. */
+  /** The run's {@link SourceSnapshot} if it has one, or else a new connection to the source. */
   static SchemaConnection source(PipelineContext context) throws SQLException {
+    SourceSnapshot snapshot = SourceSnapshot.of(context).orElse(null);
+    if (snapshot != null) {
+      return new SchemaConnection(snapshot.connection(), snapshot.schema(), true);
+    }
     return open(context.source(), context.policy());
   }
 
@@ -39,7 +46,8 @@ record SchemaConnection(Connection connection, String schema) implements AutoClo
     Connection connection = dataSource.getConnection();
     try {
       String declared = policy == null ? null : policy.schema();
-      return new SchemaConnection(connection, declared != null ? declared : connection.getSchema());
+      return new SchemaConnection(
+          connection, declared != null ? declared : connection.getSchema(), false);
     } catch (SQLException e) {
       try {
         connection.close();
@@ -74,6 +82,8 @@ record SchemaConnection(Connection connection, String schema) implements AutoClo
 
   @Override
   public void close() throws SQLException {
-    connection.close();
+    if (!shared) {
+      connection.close();
+    }
   }
 }
