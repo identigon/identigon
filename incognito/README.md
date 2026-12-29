@@ -139,25 +139,28 @@ or logged, and destroyed when the run completes. A salt you supply (`persistentS
 
 ## Memory and speed
 
-Rows are streamed, but the new key of every row is held in memory until the run ends. Allow 1 GB of
-heap for every 5 million rows, counted over all tables, or 2 GB if the policy uses
-`INHERITED_ATTRIBUTE`. Set it with `-Xmx`: by default Java uses a quarter of the machine's memory.
+Rows are streamed, but the new keys of every table that a foreign key refers to are held in memory
+until the run ends. Allow 1 GB of heap for every 5 million rows, or 2 GB if the policy uses
+`INHERITED_ATTRIBUTE`. Leave out tables that no foreign key refers to, unless the policy uses
+`coherenceGroup` or `INHERITED_ATTRIBUTE`. Set the heap with `-Xmx`: by default Java uses a quarter
+of the machine's memory.
 
-Measured with 1 million rows in three tables, on a laptop (Intel i7-13620H) with PostgreSQL in
-Docker on the same machine:
+Measured with 1 million rows in three tables, where the largest table has 80% of the rows and no
+foreign key refers to it:
 
-| What the database or policy has                               | Heap held per row | Rows per second |
-| ------------------------------------------------------------- | ----------------- | --------------- |
-| `bigint` keys                                                 | 93 bytes          | 89,000          |
-| `uuid` keys                                                   | 114 bytes         | 55,000          |
-| A two-column key on the largest table                         | 137 bytes         | 87,000          |
-| Dates sharing a `coherenceGroup` on the two largest tables    | 178 bytes         | 71,000          |
-| `INHERITED_ATTRIBUTE` on the largest table, two parents away  | 260 bytes         | 69,000          |
-| A foreign key from each row of one table to a later row of it | 104 bytes         | 55,000          |
+| What the database or policy has                               | Heap held per row |
+| ------------------------------------------------------------- | ----------------- |
+| `bigint` keys                                                 | 20 bytes          |
+| A two-column key on the largest table                         | 20 bytes          |
+| `uuid` keys                                                   | 23 bytes          |
+| A foreign key from each row of one table to a later row of it | 31 bytes          |
+| Dates sharing a `coherenceGroup` on the two largest tables    | 106 bytes         |
+| `INHERITED_ATTRIBUTE` on the largest table, two parents away  | 186 bytes         |
 
-The heap grows in proportion to the rows: 3 million rows with `bigint` keys failed with 256 MB and
-finished with 512 MB, and 25 million finished with 4 GB, in under 4 minutes. Verification took under
-5 seconds. [`docs/testing.md`](../docs/testing.md) says how to repeat the measurements.
+With `bigint` keys, 25 million rows loaded in 4 minutes with a 1 GB heap, and verification took 3
+seconds. That was on a laptop (Intel i7-13620H) with PostgreSQL in Docker on the same machine.
+Repeated runs of 1 million rows loaded between 40,000 and 106,000 rows a second.
+[`docs/testing.md`](../docs/testing.md) says how to repeat the measurements.
 
 ## Building
 

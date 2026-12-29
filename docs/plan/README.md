@@ -41,14 +41,13 @@ Both are over 1,200 lines, held under PMD only by excluding its size and complex
 checks are near-copies of one query, and every column transformer takes eight parameters. Proposed
 split in `docs/plan/incognito-split-large-stages.md`.
 
-## Hold only the keys that something refers to
+## Hold less for linked dates and inherited attributes
 
-**Type:** debt - **Importance:** medium - **Effort:** low **Project:** incognito
+**Type:** debt - **Importance:** low - **Effort:** medium **Project:** incognito
 
-A run holds the new key of every row in memory, although only tables that a foreign key points to
-are ever looked up. The largest tables are often the ones nothing points to, such as order lines, so
-skipping them could remove most of the heap a run needs. The key store is part of the public API, so
-check whether a custom stage can rely on those keys.
+With a `coherenceGroup` or an `INHERITED_ATTRIBUTE`, a run holds an entry in memory for every row of
+the tables concerned, including tables that no foreign key refers to. No other row looks those up.
+Leaving them out would cut the heap such a policy needs, as already happens for keys.
 
 ## Record-level cross-field coherence in policies
 

@@ -25,12 +25,14 @@ restating them here too would be the same fact in two places.
 
 ### Added
 
-- **incognito:** The README says how much heap a run needs, 1 GB for every 5 million rows in most
-  cases, and gives measured speeds. `./gradlew :incognito:largeVolumeBenchmark` repeats the
-  measurements.
+- **incognito:** The README says how much heap a run needs.
+  `./gradlew :incognito:largeVolumeBenchmark` repeats the measurements.
 
 ### Changed
 
+- **incognito:** A run no longer holds the new keys of tables that no foreign key refers to, so many
+  databases need much less heap. A custom stage that reads those keys must supply its own store with
+  `keyStore`, which is still given every key.
 - CI fails the Linux build, including the release build, if any test is skipped. The PostgreSQL
   tests skip themselves without Docker, and only the coverage minimum would have shown it.
 - Pushes to `main` are tested on macOS in a separate workflow, `Main (macOS)`, so the snapshot

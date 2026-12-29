@@ -1180,7 +1180,9 @@ holds its parent's _source_ FK value, and surrogates are only assigned as rows a
 
 - **`KeyTranslationStore`** - `put(table, sourcePk, newSurrogate)`. FK rewrite: the child's source
   FK value _is_ the parent's source PK, so `get(parentTable, childSourceFkValue)` yields the new
-  surrogate to write. Composite keys use `CompositeKey` as the id.
+  surrogate to write. Composite keys use `CompositeKey` as the id. The run's own store is given only
+  the keys of tables that a foreign key refers to, whether the policy or the database declares it. A
+  store supplied through `Builder.keyStore` is given the keys of every table that has a primary key.
 - **`AttributeCascadeStore.put/get`** - keyed `(parentTable, sourceParentId, attr)`; a parent
   publishes the value it will actually load (fabricated if the attribute is itself fabricated), and
   the child reads it by its source FK value.

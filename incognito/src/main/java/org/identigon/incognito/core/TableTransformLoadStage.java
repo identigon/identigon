@@ -47,6 +47,12 @@ public final class TableTransformLoadStage implements PipelineStage {
    */
   public static final String ATTR_LOAD_STARTED = "incognito.load.started";
 
+  /**
+   * Context attribute key: set when the key store is the run's own rather than the caller's, so
+   * that only the keys the run itself looks up are put in it (SPEC Appendix C).
+   */
+  public static final String ATTR_REFERENCED_KEYS_ONLY = "incognito.keyStore.referencedKeysOnly";
+
   private static final int FETCH_SIZE = 5000;
 
   /**
@@ -358,6 +364,10 @@ public final class TableTransformLoadStage implements PipelineStage {
     List<String> pkCols = tableMeta.primaryKeyColumns();
     boolean compositePk = pkCols.size() > 1;
 
+    boolean keepKeys =
+        !context.attributes().containsKey(ATTR_REFERENCED_KEYS_ONLY)
+            || isReferenced(tableName, context.policy(), metadataByName);
+
     AtomicLong surrogateCounter = new AtomicLong(1);
     long rowCount;
 
@@ -453,7 +463,9 @@ public final class TableTransformLoadStage implements PipelineStage {
                   if (compositePk) {
                     newPkVals[pkIdx] = transformedValue;
                   } else {
-                    keyStore.put(tableName, originalValue, transformedValue);
+                    if (keepKeys) {
+                      keyStore.put(tableName, originalValue, transformedValue);
+                    }
                     targetPk = transformedValue;
                   }
                 }
@@ -479,7 +491,9 @@ public final class TableTransformLoadStage implements PipelineStage {
             // Composite PK: record the single CompositeKey -> CompositeKey translation.
             if (compositePk && sourcePk != null && allNonNull(newPkVals)) {
               Object newKey = new org.identigon.incognito.api.CompositeKey(newPkVals);
-              keyStore.put(tableName, sourcePk, newKey);
+              if (keepKeys) {
+                keyStore.put(tableName, sourcePk, newKey);
+              }
               targetPk = newKey;
             }
 
@@ -519,6 +533,22 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
 
     return rowCount;
+  }
+
+  /**
+   * Whether a foreign key can look up this table's keys: one the policy declares, whether or not
+   * the database has it, or one of several columns, whose parent comes from the database.
+   */
+  private static boolean isReferenced(
+      String tableName,
+      AnonymisationPolicy policy,
+      Map<String, SchemaInspector.TableMetadata> metadataByName) {
+    return policy.tables().values().stream()
+            .flatMap(table -> table.columns().values().stream())
+            .anyMatch(column -> tableName.equals(column.referencedTable()))
+        || metadataByName.values().stream()
+            .flatMap(table -> table.foreignKeyConstraints().stream())
+            .anyMatch(fk -> tableName.equals(fk.parentTable()));
   }
 
   private ColumnTransformer buildTransformer(

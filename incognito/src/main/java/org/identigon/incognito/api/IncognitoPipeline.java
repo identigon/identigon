@@ -69,7 +69,9 @@ public interface IncognitoPipeline {
     Builder locale(java.util.Locale locale);
 
     /**
-     * Supplies a custom key-translation store (v1.0 ships an in-memory store).
+     * Supplies a custom key-translation store (v1.0 ships an in-memory store). A store supplied
+     * here is given the keys of every table that has a primary key. Without one, the run holds only
+     * the keys of tables that a foreign key refers to, to save memory.
      *
      * @param store the key-translation store
      * @return this builder

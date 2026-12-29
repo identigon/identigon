@@ -153,6 +153,14 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
             org.identigon.incognito.core.AnonymisationReportBuilder.ATTR_SALT_MODE,
             resolvedSaltMode);
 
+    if (this.keyStore == null) {
+      context
+          .attributes()
+          .put(
+              org.identigon.incognito.core.TableTransformLoadStage.ATTR_REFERENCED_KEYS_ONLY,
+              Boolean.TRUE);
+    }
+
     if (allowNonEmptyTarget) {
       context
           .attributes()
