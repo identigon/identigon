@@ -38,6 +38,7 @@ updates:
   # The hooks in .pre-commit-config.yaml. Keep the `# frozen:` comments there: without one,
   # Dependabot moves a pinned commit to the tip of the default branch instead of a release. CI runs
   # the hooks except those its SKIP list names, so check those by hand on the pull request's branch.
+  # ADR-0038 names the adopted doc-kit release, so review it before merging a doc-kit update.
   - package-ecosystem: "pre-commit"
     directory: "/"
     schedule:
@@ -47,6 +48,3 @@ updates:
       timezone: "Europe/London"
     cooldown:
       default-days: 7
-    ignore:
-      # ADR-0038 names the adopted release, so moving to another is a deliberate step.
-      - dependency-name: "*doc-kit*"
