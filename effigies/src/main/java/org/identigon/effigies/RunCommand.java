@@ -1,9 +1,12 @@
 package org.identigon.effigies;
 
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -140,7 +143,8 @@ class RunCommand {
   /**
    * As {@link #run(DataSource, DataSource, Path, String, byte[], Long, boolean, PrintStream,
    * PrintStream)}, writing the DPIA artefacts into {@code reportDir} instead of the working
-   * directory.
+   * directory. Artefacts already there are renamed first, so that a run which fails cannot be
+   * mistaken for the one they describe.
    */
   static int run(
       DataSource sourceDs,
@@ -188,10 +192,28 @@ class RunCommand {
         builder.ephemeralSalt();
       }
 
+      try {
+        setAsideEarlierReport(reportDir);
+      } catch (IOException e) {
+        err.println(
+            "Error: an earlier DPIA artefact could not be renamed: " + CliErrors.causeChain(e));
+        return 1;
+      }
+
       out.println("Starting anonymisation pipeline (Salt Mode: " + saltMode + ")...");
       PipelineResult result = builder.build().execute();
 
-      out.println("Pipeline completed successfully.");
+      if (result.success()) {
+        out.println("Pipeline completed successfully.");
+      } else {
+        err.println("Error: the target was loaded, but the copy failed its checks. Do not use it.");
+        result.report().stageResults().stream()
+            .filter(stage -> !stage.success())
+            .forEach(stage -> err.println(stage.message()));
+        err.println(
+            "The rows are still in the target so that you can inspect them. Empty it before running"
+                + " again.");
+      }
       out.println("Tables transformed: " + result.tablesProcessed());
       out.println("Rows processed: " + result.totalRowsLoaded());
       result.report().stageResults().stream()
@@ -213,16 +235,29 @@ class RunCommand {
       } catch (Exception e) {
         // The clone exists, but without its accountability record the run is not a success.
         err.println(
-            "Error: the clone completed but the DPIA artefact could not be written: "
+            "Error: the target was loaded but the DPIA artefact could not be written: "
                 + CliErrors.causeChain(e));
         return 1;
       }
       out.println(
           "DPIA artefact written to " + dpiaHtml + ", " + dpiaJson + " and " + dpiaMarkdown);
-      return 0;
+      return result.success() ? 0 : 1;
     } catch (RuntimeException e) {
       err.println("Error executing pipeline: " + CliErrors.causeChain(e));
       return 1;
+    }
+  }
+
+  /** Renames each {@code dpia-report.*} to {@code dpia-report.previous.*}, replacing any there. */
+  private static void setAsideEarlierReport(Path reportDir) throws IOException {
+    for (String extension : List.of("html", "json", "md")) {
+      Path report = reportDir.resolve("dpia-report." + extension);
+      if (Files.exists(report)) {
+        Files.move(
+            report,
+            reportDir.resolve("dpia-report.previous." + extension),
+            StandardCopyOption.REPLACE_EXISTING);
+      }
     }
   }
 }

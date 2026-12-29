@@ -23,6 +23,28 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Changed
+
+- **effigies:** `run` renames an earlier run's `dpia-report.*` to `dpia-report.previous.*` before it
+  starts, so a run that did not finish leaves no report that could be mistaken for its own.
+- **incognito:** `run` now stops before loading if the target lacks a foreign key that the source
+  has. **A target created without some of its foreign keys is refused.** A run killed while loading
+  tables with cyclic foreign keys could leave the target without them, and the next run succeeded
+  without a message.
+- **incognito:** `IncognitoCleanUpHandler.compensate` returns what still has to be put right in the
+  target, if anything. Code compiled against an earlier version must be recompiled.
+
+### Fixed
+
+- **effigies:** `run` now exits `1` and prints the failures when the copy fails verification. It
+  printed "Pipeline completed successfully." and exited `0`, and only the report showed the failure.
+  **If you rely on the exit code, check the `VerificationStage` result in reports from earlier
+  runs.**
+- **incognito:** A run that ends in a JVM error, such as running out of memory, now empties the
+  target as any other failure does. Tables already loaded kept their rows.
+- **incognito:** When a failed run could not empty or restore the target, the error now says so.
+  Only a log warning did.
+
 ## [3.5.0] - 2026-12-29
 
 ### Added

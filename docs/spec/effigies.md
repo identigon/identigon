@@ -91,14 +91,20 @@ default policy file.
   declares the salt **mode**; the salt **bytes** for fixed-salt modes come from out-of-band input.
   Refuses to start if any target table it would load into already has rows - a failed run's
   compensation deletes existing rows during clean-up, not only the ones this run itself inserted -
-  unless `--force` is given. If the clone completes but any DPIA artefact cannot be written, `run`
-  reports the failure on standard error and exits `1`: a clone without its accountability record is
-  not a successful run. Like `validate`, it names the tables that only the policy or only the source
-  schema has.
+  unless `--force` is given. If the copy fails verification, `run` prints the failures on standard
+  error and exits `1`. It still writes the report, and leaves the rows in the target for inspection.
+  An interrupted run cannot be resumed (incognito spec §8.1). Before connecting to either database,
+  `run` renames any `dpia-report.*` from an earlier run to `dpia-report.previous.*`, replacing any
+  already there. A `dpia-report.*` therefore always describes the latest run, and a run that did not
+  finish leaves none. If an earlier report cannot be renamed, `run` exits `1` without connecting. If
+  the target is loaded but any DPIA artefact cannot be written, `run` reports the failure on
+  standard error and exits `1`: a clone without its accountability record is not a successful run.
+  Like `validate`, it names the tables that only the policy or only the source schema has.
 - **`version`**, **`help`** - self-explanatory.
 
-Exit codes: `0` success; `2` unknown command / bad usage; `3` a declared-but-unimplemented command.
-(These will be refined as commands are implemented.)
+Exit codes: `0` success; `1` the command failed, or the copy failed verification; `2` unknown
+command / bad usage; `3` a declared-but-unimplemented command. (These will be refined as commands
+are implemented.)
 
 ## 4. Salt & reproducibility (delegated, surfaced)
 

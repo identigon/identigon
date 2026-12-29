@@ -891,9 +891,12 @@ no longer fits. Four cases are not failures of this check:
   `UNIQUE_CANDIDATE_KEY` does.
 
 **The target must match the source.** Before loading, `TableTransformLoadStage` compares the columns
-of every table it will load. A table or column that only one database has is a `ConfigException`,
-because a column only the target has would otherwise be left empty without a message. A generated
-column is not written, so the target may lack it. Types and constraints are not compared.
+and foreign keys of every table it will load. A table or column that only one database has is a
+`ConfigException`, because a column only the target has would otherwise be left empty without a
+message. A generated column is not written, so the target may lack it. A foreign key that only the
+source has is also a `ConfigException`: a run killed during a cyclic load can leave the target
+without one (§8.1). Keys are matched by their columns and the columns they refer to, not by name. A
+foreign key that only the target has is allowed. Types and other constraints are not compared.
 
 **Foreign keys to another schema.** The parent is not cloned (§6), so no key translation exists for
 it. A column of such a key fails the check if its role would write a new value. It passes if the
@@ -973,14 +976,37 @@ otherwise delete that pre-existing data along with anything this run itself inse
 `IncognitoPipeline.Builder.allowNonEmptyTarget()` (the CLI's `--force`) opts out for a caller who
 has weighed that risk.
 
-On failure once loading has genuinely begun, `IncognitoCleanUpHandler` re-enables triggers + FK
-enforcement, resynchronises sequences, empties the target tables the policy covers, and zeroes
-Incognito's salt copy + releases the `AlterEgo` instance (§5.1). It never touches the rows of a
-table the policy leaves out: that table was not loaded, and the guard above did not check it. It is
-a complete no-op for a failure any earlier than that (schema discovery, the non-empty-target guard
-itself) - nothing was written or dropped yet, so there is nothing to compensate, and running its
-unconditional `DELETE FROM` regardless would destroy exactly the pre-existing data the guard above
-exists to protect.
+On failure once loading has genuinely begun, including a JVM `Error` such as running out of memory,
+`IncognitoCleanUpHandler` re-enables triggers + FK enforcement, resynchronises sequences, empties
+the target tables the policy covers, and zeroes Incognito's salt copy + releases the `AlterEgo`
+instance (§5.1). It never touches the rows of a table the policy leaves out: that table was not
+loaded, and the guard above did not check it. It is a complete no-op for a failure any earlier than
+that (schema discovery, the non-empty-target guard itself) - nothing was written or dropped yet, so
+there is nothing to compensate, and running its unconditional `DELETE FROM` regardless would destroy
+exactly the pre-existing data the guard above exists to protect.
+
+Clean-up is best-effort and never replaces the original failure. If the target could not be emptied,
+or was emptied but not restored, the exception's message says so and says what to do. An `Error`
+keeps its own message and carries that text as a suppressed exception.
+
+**A failed verification is not cleaned up.** The run ends normally with `PipelineResult.success()`
+false. The rows stay in the target so that the failure can be inspected, and the copy must not be
+used.
+
+**An interrupted run cannot be resumed.** Key translations are held in memory and end with the
+process. What the target holds depends on how the run ended:
+
+| Interruption                             | Target afterwards                                            |
+| :--------------------------------------- | :----------------------------------------------------------- |
+| Source or target connection lost         | Emptied, if a new target connection can be opened            |
+| Target still unreachable during clean-up | Tables already finished keep their rows; the message says so |
+| Process killed during the load           | Tables already finished keep their rows                      |
+| Process killed after the load            | Every row is loaded, but verification did not finish         |
+
+Each table is loaded in its own transaction, so a table that was part-way through has no rows. If a
+table owner's run is killed during a cyclic load, the foreign keys it dropped (§9) stay dropped. The
+next run refuses a target that has rows, or that lacks a foreign key the source has (§7.2). To start
+again, empty the target, or recreate it from the source's schema if a foreign key is missing.
 
 ---
 
@@ -1188,8 +1214,8 @@ try {
         TargetDatabaseLoadStage.load(table, rows, ctx)     // batch insert; defer cyclic FKs
     resolveDeferredCyclicFKs(ctx)                    // 2-pass UPDATE
     VerificationStage.run(ctx, report)               // integrity + fictionality + volumes
-    return new PipelineResult(true, ..., report)
-} catch (Exception e) {
+    return new PipelineResult(allStagesSucceeded, ..., report)
+} catch (Throwable e) {
     IncognitoCleanUpHandler.compensate(ctx)          // re-enable triggers/FKs, resync seq, truncate
     throw e
 } finally { zero(salt); ae = null; /* drop reference for GC - AlterEgo has no clear() (§5.1) */ }

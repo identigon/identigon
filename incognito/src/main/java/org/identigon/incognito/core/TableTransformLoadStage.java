@@ -75,7 +75,7 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
 
     requireTargetSchema(context);
-    requireSameColumns(context, allMetadata);
+    requireMatchingTables(context, allMetadata);
 
     // Marks that loading genuinely began, for IncognitoCleanUpHandler: a failure any earlier
     // than this (schema discovery, the non-empty-target guard) never wrote or dropped anything,
@@ -217,10 +217,12 @@ public final class TableTransformLoadStage implements PipelineStage {
   }
 
   /**
-   * Fails before anything is written if a table to be loaded has different columns in the target
-   * (SPEC §7.2). A column only the target has would otherwise be left empty without a message.
+   * Fails before anything is written if a table to be loaded has different columns in the target,
+   * or lacks one of the source's foreign keys there (SPEC §7.2). A column only the target has would
+   * otherwise be left empty without a message, and a foreign key lost when an earlier run was
+   * killed would stay lost.
    */
-  private static void requireSameColumns(
+  private static void requireMatchingTables(
       PipelineContext context, List<SchemaInspector.TableMetadata> sourceTables) {
     Map<String, SchemaInspector.TableMetadata> targetTables =
         new SchemaInspector()
@@ -258,6 +260,13 @@ public final class TableTransformLoadStage implements PipelineStage {
               "only the target has column '" + column + "' in table '" + tableName + "'");
         }
       }
+      List<String> targetForeignKeys = describeForeignKeys(target);
+      for (String foreignKey : describeForeignKeys(source)) {
+        if (!targetForeignKeys.contains(foreignKey)) {
+          differences.add(
+              "the target has no foreign key from " + foreignKey + " in table '" + tableName + "'");
+        }
+      }
     }
     if (!differences.isEmpty()) {
       throw new IncognitoException.ConfigException(
@@ -265,6 +274,32 @@ public final class TableTransformLoadStage implements PipelineStage {
               + String.join("\n  - ", differences)
               + "\nBring both databases to the same schema version, then run again.");
     }
+  }
+
+  /**
+   * Describes each foreign key as its columns and the columns they refer to. The constraint's name
+   * and the order its columns were declared in are left out, because neither changes what it does.
+   */
+  private static List<String> describeForeignKeys(SchemaInspector.TableMetadata table) {
+    List<String> described = new ArrayList<>();
+    for (SchemaInspector.ForeignKeyConstraint fk : table.foreignKeyConstraints()) {
+      described.add(describeForeignKey(fk.parentTable(), fk));
+    }
+    for (SchemaInspector.ForeignKeyToOtherSchema fk : table.foreignKeysToOtherSchemas()) {
+      described.add(
+          describeForeignKey(
+              fk.parentSchema() + "." + fk.constraint().parentTable(), fk.constraint()));
+    }
+    return described;
+  }
+
+  private static String describeForeignKey(
+      String parentTable, SchemaInspector.ForeignKeyConstraint fk) {
+    Map<String, String> parentByChild = new java.util.TreeMap<>();
+    for (int i = 0; i < fk.childColumns().size(); i++) {
+      parentByChild.put(fk.childColumns().get(i), fk.parentColumns().get(i));
+    }
+    return parentByChild.keySet() + " to '" + parentTable + "' " + parentByChild.values();
   }
 
   private long processTable(

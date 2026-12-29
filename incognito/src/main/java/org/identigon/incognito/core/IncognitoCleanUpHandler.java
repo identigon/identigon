@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.engine.DialectHandler;
 import org.identigon.incognito.engine.SchemaInspector;
@@ -23,6 +24,13 @@ public final class IncognitoCleanUpHandler {
 
   private static final System.Logger LOG =
       System.getLogger(IncognitoCleanUpHandler.class.getName());
+
+  private static final String NOT_EMPTIED =
+      "The target was not emptied, so it may still hold rows from this run. Empty it before running"
+          + " again.";
+  private static final String NOT_RESTORED =
+      "The target was emptied, but not all of its triggers, sequences and foreign keys were"
+          + " restored. Recreate it from the source's schema before running again.";
 
   /**
    * Logs a coarse WARNING that a best-effort compensation step failed, so a target left
@@ -47,34 +55,36 @@ public final class IncognitoCleanUpHandler {
    * surrounding try/catch of its own).
    *
    * @param context the pipeline context of the failed run
+   * @return what the operator still has to put right in the target, or empty if there is nothing
    */
-  public static void compensate(PipelineContext context) {
+  public static Optional<String> compensate(PipelineContext context) {
     try {
-      doCompensate(context);
-    } catch (RuntimeException e) {
+      return doCompensate(context);
+    } catch (RuntimeException | Error e) {
       // e.g. a ClassCastException from an unexpectedly-typed context attribute - never let an
       // internal compensation bug propagate and hide the real pipeline failure that called us.
       LOG.log(
           System.Logger.Level.WARNING,
           "compensation failed unexpectedly ({0}); target may be left inconsistent",
-          e.toString());
+          e.getClass().getName());
+      return Optional.of(NOT_EMPTIED);
     }
   }
 
   @SuppressWarnings("unchecked")
-  private static void doCompensate(PipelineContext context) {
+  private static Optional<String> doCompensate(PipelineContext context) {
     // Nothing to undo if TableTransformLoadStage never genuinely began - a failure any earlier
     // (schema discovery, the non-empty-target guard, SPEC §7.2's fail-closed checks) never wrote
     // or dropped anything. Skipping in that case matters beyond avoiding wasted work: the delete
     // loop below is unconditional per table, so running it against a target that was never
     // touched would destroy any pre-existing data that was never Incognito's to delete.
     if (!Boolean.TRUE.equals(context.attributes().get(TableTransformLoadStage.ATTR_LOAD_STARTED))) {
-      return;
+      return Optional.empty();
     }
 
     Object planObj = context.attributes().get("incognito.schema.executionPlan");
     if (planObj == null) {
-      return;
+      return Optional.empty();
     }
     TableDependencyGraph.TopologicalExecutionPlan plan =
         (TableDependencyGraph.TopologicalExecutionPlan) planObj;
@@ -91,6 +101,8 @@ public final class IncognitoCleanUpHandler {
                       SchemaInspector.TableMetadata::tableName, m -> m));
     }
 
+    boolean emptied = true;
+    boolean restored = true;
     try (SchemaConnection target = SchemaConnection.target(context)) {
       Connection targetConn = target.connection();
       DialectHandler dialect = target.dialect();
@@ -109,6 +121,7 @@ public final class IncognitoCleanUpHandler {
           stmt.execute("DELETE FROM " + target.table(tableName));
         } catch (SQLException e) {
           warnCompensation("truncate partially loaded data", tableName, e);
+          emptied = false;
         }
 
         // 2. Re-enable triggers and FKs (safe to call even if they weren't disabled)
@@ -116,6 +129,7 @@ public final class IncognitoCleanUpHandler {
           dialect.postLoadTable(targetConn, tableName);
         } catch (SQLException e) {
           warnCompensation("re-enable triggers/FKs", tableName, e);
+          restored = false;
         }
 
         // 3. Resync sequences
@@ -125,6 +139,7 @@ public final class IncognitoCleanUpHandler {
             dialect.resyncSequence(targetConn, tableName, meta.primaryKeyColumns().getFirst());
           } catch (SQLException e) {
             warnCompensation("resync sequence", tableName, e);
+            restored = false;
           }
         }
       }
@@ -140,6 +155,7 @@ public final class IncognitoCleanUpHandler {
           dialect.recreateForeignKeys(targetConn, dropped);
         } catch (SQLException e) {
           warnCompensation("recreate dropped foreign keys", "(schema)", e);
+          restored = false;
         }
       }
     } catch (SQLException e) {
@@ -148,6 +164,11 @@ public final class IncognitoCleanUpHandler {
           "compensation could not connect to the target database (SQLState {0}); no clean-up "
               + "performed",
           e.getSQLState());
+      emptied = false;
     }
+    if (!emptied) {
+      return Optional.of(NOT_EMPTIED);
+    }
+    return restored ? Optional.empty() : Optional.of(NOT_RESTORED);
   }
 }

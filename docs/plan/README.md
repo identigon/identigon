@@ -53,16 +53,6 @@ separate direct identifiers, quasi-identifiers, structural uniqueness and residu
 state what its re-identification analysis does not cover. Changing the project's own terminology may
 need an ADR.
 
-## Define and test what an interrupted run leaves behind
-
-**Type:** debt - **Importance:** medium - **Effort:** medium **Project:** incognito
-
-A production-sized clone can run for hours, but nothing tests a kill, a lost source or target
-connection, or a database failure partway through a load. Pin what happens to the target (the
-compensation `DELETE` of spec §8.1, or a partial load), say whether a run can be resumed or must be
-restarted from an emptied target, and make sure a partial target can never be mistaken for a
-finished clone - e.g. no DPIA report, and a non-zero exit code a scheduler can't miss.
-
 ## Measure memory and throughput on a large database
 
 **Type:** debt - **Importance:** medium - **Effort:** medium **Project:** incognito
@@ -181,8 +171,8 @@ intends.
 
 **Type:** feature - **Importance:** low - **Effort:** low **Project:** effigies
 
-`run` always writes `dpia-report.html`/`.json`/`.md` into the current directory, overwriting any
-from an earlier run, with no option to put them elsewhere - awkward in CI and when running several
+`run` always writes `dpia-report.html`/`.json`/`.md` into the current directory, renaming any from
+an earlier run, with no option to put them elsewhere - awkward in CI and when running several
 policies from one directory. A `--report-dir <dir>` option (default: the working directory, as
 today) would close this; `RunCommand.run` already takes a report directory internally.
 

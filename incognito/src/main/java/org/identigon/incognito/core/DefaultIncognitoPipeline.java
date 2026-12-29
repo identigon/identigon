@@ -72,11 +72,19 @@ public final class DefaultIncognitoPipeline implements IncognitoPipeline {
           Duration.ofNanos(System.nanoTime() - startNanos),
           org.identigon.incognito.core.AnonymisationReportBuilder.build(context, stageResults));
     } catch (IncognitoException e) {
-      org.identigon.incognito.core.IncognitoCleanUpHandler.compensate(context);
-      throw e;
+      throw IncognitoCleanUpHandler.compensate(context).map(note -> withNote(e, note)).orElse(e);
     } catch (Exception e) {
-      org.identigon.incognito.core.IncognitoCleanUpHandler.compensate(context);
-      throw new IncognitoException("Pipeline execution failed", e);
+      String message = "Pipeline execution failed";
+      throw new IncognitoException(
+          IncognitoCleanUpHandler.compensate(context)
+              .map(note -> message + "\n" + note)
+              .orElse(message),
+          e);
+    } catch (Error e) {
+      // Running out of memory, for example. Tables already committed must not outlive the run.
+      IncognitoCleanUpHandler.compensate(context)
+          .ifPresent(note -> e.addSuppressed(new IncognitoException(note)));
+      throw e;
     } finally {
       SourceSnapshot.release(context);
       if (saltToClear != null) {
@@ -90,5 +98,28 @@ public final class DefaultIncognitoPipeline implements IncognitoPipeline {
         alterEgo.close();
       }
     }
+  }
+
+  /** The same failure, of the same type, with a sentence added to its message. */
+  private static IncognitoException withNote(IncognitoException e, String note) {
+    String message = e.getMessage() + "\n" + note;
+    Throwable cause = e.getCause();
+    IncognitoException noted =
+        switch (e) {
+          case IncognitoException.ConfigException _ ->
+              new IncognitoException.ConfigException(message, cause);
+          case IncognitoException.SchemaException _ ->
+              new IncognitoException.SchemaException(message, cause);
+          case IncognitoException.ConstraintException _ ->
+              new IncognitoException.ConstraintException(message, cause);
+          case IncognitoException.StoreException _ ->
+              new IncognitoException.StoreException(message, cause);
+          default -> new IncognitoException(message, e);
+        };
+    noted.setStackTrace(e.getStackTrace());
+    for (Throwable suppressed : e.getSuppressed()) {
+      noted.addSuppressed(suppressed);
+    }
+    return noted;
   }
 }

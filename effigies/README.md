@@ -135,7 +135,11 @@ java -jar effigies/build/libs/identigon.jar run \
 
 The engine will execute the pipeline and surface the DPIA accountability report as
 `dpia-report.html` (presentation-ready), `dpia-report.json` (machine-readable), and `dpia-report.md`
-(human-diffable).
+(human-diffable). A report from an earlier run is renamed to `dpia-report.previous.*` first.
+
+`run` exits `0` only if the copy also passed verification. If it did not, `run` prints the failures,
+exits `1` and leaves the rows in the target for you to inspect. A run that was interrupted cannot be
+resumed: empty the target, then run again.
 
 ## Build & run
 

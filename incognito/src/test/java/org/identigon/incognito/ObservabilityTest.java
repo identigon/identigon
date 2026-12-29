@@ -112,7 +112,9 @@ class ObservabilityTest {
     jul.addHandler(handler);
     try {
       // Best-effort: must never throw, even though it can do nothing.
-      IncognitoCleanUpHandler.compensate(ctx);
+      String note = IncognitoCleanUpHandler.compensate(ctx).orElseThrow();
+      assertTrue(note.contains("not emptied"), note);
+      assertFalse(note.contains(secret), note);
     } finally {
       jul.removeHandler(handler);
       jul.setLevel(previous);
@@ -224,7 +226,7 @@ class ObservabilityTest {
     jul.setLevel(Level.ALL);
     jul.addHandler(handler);
     try {
-      assertDoesNotThrow(() -> IncognitoCleanUpHandler.compensate(ctx));
+      assertTrue(IncognitoCleanUpHandler.compensate(ctx).isEmpty());
     } finally {
       jul.removeHandler(handler);
       jul.setLevel(previous);
