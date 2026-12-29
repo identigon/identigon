@@ -64,6 +64,23 @@ tasks.test {
     }
 }
 
+// Not part of `build`: it takes minutes and measures rather than checks. See docs/testing.md.
+tasks.register<JavaExec>("largeVolumeBenchmark") {
+    group = "verification"
+    description = "Measures a run's heap (-PsampleHeap=true) or speed over generated rows."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "org.identigon.incognito.benchmark.LargeVolumeBenchmark"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    maxHeapSize = providers.gradleProperty("heap").getOrElse("4g")
+    systemProperty(
+        "identigon.postgresDockerfile",
+        rootProject.file("quickstart/postgres/Dockerfile").absolutePath)
+    args(
+        providers.gradleProperty("shape").getOrElse("BIGINT"),
+        providers.gradleProperty("rows").getOrElse("1000000"),
+        providers.gradleProperty("sampleHeap").getOrElse("false"))
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {

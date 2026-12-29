@@ -137,6 +137,28 @@ stops the clone being mistaken for real data. The per-run salt is generated fres
 or logged, and destroyed when the run completes. A salt you supply (`persistentSalt` or
 `reproducible`) is a credential: use 32 random bytes, because a guessable one can be found by trial.
 
+## Memory and speed
+
+Rows are streamed, but the new key of every row is held in memory until the run ends. Allow 1 GB of
+heap for every 5 million rows, counted over all tables, or 2 GB if the policy uses
+`INHERITED_ATTRIBUTE`. Set it with `-Xmx`: by default Java uses a quarter of the machine's memory.
+
+Measured with 1 million rows in three tables, on a laptop (Intel i7-13620H) with PostgreSQL in
+Docker on the same machine:
+
+| What the database or policy has                               | Heap held per row | Rows per second |
+| ------------------------------------------------------------- | ----------------- | --------------- |
+| `bigint` keys                                                 | 93 bytes          | 89,000          |
+| `uuid` keys                                                   | 114 bytes         | 55,000          |
+| A two-column key on the largest table                         | 137 bytes         | 87,000          |
+| Dates sharing a `coherenceGroup` on the two largest tables    | 178 bytes         | 71,000          |
+| `INHERITED_ATTRIBUTE` on the largest table, two parents away  | 260 bytes         | 69,000          |
+| A foreign key from each row of one table to a later row of it | 104 bytes         | 55,000          |
+
+The heap grows in proportion to the rows: 3 million rows with `bigint` keys failed with 256 MB and
+finished with 512 MB, and 25 million finished with 4 GB, in under 4 minutes. Verification took under
+5 seconds. [`docs/testing.md`](../docs/testing.md) says how to repeat the measurements.
+
 ## Building
 
 The integration tests use [Testcontainers](https://testcontainers.com/) and require Docker; they

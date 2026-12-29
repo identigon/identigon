@@ -23,6 +23,12 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Added
+
+- **incognito:** The README says how much heap a run needs, 1 GB for every 5 million rows in most
+  cases, and gives measured speeds. `./gradlew :incognito:largeVolumeBenchmark` repeats the
+  measurements.
+
 ### Changed
 
 - CI fails the Linux build, including the release build, if any test is skipped. The PostgreSQL

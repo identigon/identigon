@@ -41,27 +41,14 @@ Both are over 1,200 lines, held under PMD only by excluding its size and complex
 checks are near-copies of one query, and every column transformer takes eight parameters. Proposed
 split in `docs/plan/incognito-split-large-stages.md`.
 
-## Say what a run guarantees: de-identification, not proven anonymity
+## Hold only the keys that something refers to
 
-**Type:** docs - **Importance:** medium - **Effort:** medium
+**Type:** debt - **Importance:** medium - **Effort:** low **Project:** incognito
 
-The README opens with "Identigon anonymises databases", and the DPIA report can read as evidence
-that a DPIA is satisfied. Replacing direct identifiers does not by itself make a dataset anonymous,
-and the structural-uniqueness analysis scores one FK edge at a time. State the guarantee as
-de-identification with fictional data. Present the report as evidence that supports a DPIA, have it
-separate direct identifiers, quasi-identifiers, structural uniqueness and residual risk, and have it
-state what its re-identification analysis does not cover. Changing the project's own terminology may
-need an ADR.
-
-## Measure memory and throughput on a large database
-
-**Type:** debt - **Importance:** medium - **Effort:** medium **Project:** incognito
-
-Key translation is held in memory and the benchmarks are small sample databases, so there is no
-evidence of how memory grows with row count, how fast a large clone runs, or where it runs out of
-heap. Add a generated large-volume benchmark (tens of millions of rows, wide FK fan-out) that
-records peak heap and rows per second, and publish the numbers with a sizing rule of thumb. This is
-the evidence the persisted `RedisKeyTranslationStore` entry needs before it moves up.
+A run holds the new key of every row in memory, although only tables that a foreign key points to
+are ever looked up. The largest tables are often the ones nothing points to, such as order lines, so
+skipping them could remove most of the heap a run needs. The key store is part of the public API, so
+check whether a custom stage can rely on those keys.
 
 ## Record-level cross-field coherence in policies
 

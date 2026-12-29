@@ -138,6 +138,10 @@ java -jar effigies/build/libs/identigon.jar run \
   --target-url "jdbc:postgresql://..." --target-user "admin"
 ```
 
+For a large database, set the heap with `-Xmx`, such as `java -Xmx4g -jar ...`: allow 1 GB for every
+5 million rows, or 2 GB if the policy uses `INHERITED_ATTRIBUTE`
+([measurements](../incognito/README.md#memory-and-speed)).
+
 The engine will execute the pipeline and surface the DPIA accountability report as
 `dpia-report.html` (presentation-ready), `dpia-report.json` (machine-readable), and `dpia-report.md`
 (human-diffable). A report from an earlier run is renamed to `dpia-report.previous.*` first.

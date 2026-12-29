@@ -85,6 +85,10 @@ deliberately does not cover.
 - **Benchmark suites:** real schemas from `src/test/resources/benchmarks/` - PetClinic, Pagila,
   Northwind, Employees, and Chinook - each exercising a distinct shape (composite PKs, self-ref
   cycles, opaque types, temporal HR data) not covered by the standalone Testcontainers tests alone.
+- **Large volumes:** `LargeVolumeBenchmark` generates rows in six shapes and measures the heap a run
+  holds, or its speed. It is run by hand; `LargeVolumeBenchmarkE2ETest` runs each shape with 2,500
+  rows in the ordinary build, so that it keeps working. No test fails because a run became slower or
+  needed more memory.
 - Assertions favour **surrogate-independent invariants** - referential integrity, preserved
   row/interval multisets, mutual-relationship preservation - over exact fabricated values, since
   fabrication is salt-keyed and the per-run salt is ephemeral.
@@ -140,4 +144,13 @@ deliberately does not cover.
 ./gradlew :alterego:test       # scope to one subproject
 ./gradlew :incognito:test      # requires Docker; skips gracefully without it
 python3 alterego/tools/verify_vectors.py   # independent Appendix A re-verification
+```
+
+To measure a large run, choose the shape (`BIGINT`, `UUID`, `COMPOSITE`, `LINKED_DATES`, `INHERITED`
+or `CYCLIC`), the number of rows and the heap. Measure memory and speed separately, because sampling
+the heap slows the run:
+
+```sh
+./gradlew :incognito:largeVolumeBenchmark -Pshape=UUID -Prows=1000000 -Pheap=2g
+./gradlew :incognito:largeVolumeBenchmark -Pshape=UUID -Prows=1000000 -Pheap=2g -PsampleHeap=true
 ```
