@@ -41,8 +41,6 @@ expose, the fix is to add it to AlterEgo, not to hand-roll it.
 ## Quick start
 
 ```java
-byte[] ignored; // Incognito owns the secret salt internally and destroys it on completion.
-
 AnonymisationPolicy policy = AnonymisationPolicy.builder()
         .table("customers", t -> t
                 .column("id", ColumnRole.PRIMARY_KEY, SurrogateStrategy.SEQUENTIAL_LONG)
@@ -83,13 +81,8 @@ tables:
 
 ```java
 AnonymisationPolicy policy;
-try(
-var in = Files.newInputStream(Path.of("incognito-policy.yaml"))){
-policy =new
-
-YamlPolicyParser().
-
-parse(in);
+try (var in = Files.newInputStream(Path.of("incognito-policy.yaml"))) {
+  policy = new YamlPolicyParser().parse(in);
 }
 ```
 
@@ -178,10 +171,10 @@ MIT - see the [root LICENCE](../LICENCE).
 
 ### Benchmark test data
 
-The Phase-7 benchmark fixtures under `src/test/resources/benchmarks/` are third-party sample
-databases used only in tests (never bundled into the published JAR). Each is redistributed under its
-own permissive licence - Spring PetClinic (Apache-2.0), Pagila (PostgreSQL License), Northwind
-(Ms-PL). Full provenance, download and licence URLs are in
+The benchmark fixtures under `src/test/resources/benchmarks/` are third-party sample databases used
+only in tests (never bundled into the published JAR). Each is redistributed under its own licence -
+Spring PetClinic (Apache-2.0), Pagila (PostgreSQL License), Northwind (Ms-PL), Employees (CC BY-SA
+3.0) and Chinook (MIT). Full provenance, download and licence URLs are in
 [`benchmarks/SOURCES.md`](src/test/resources/benchmarks/SOURCES.md), attribution in
 [`benchmarks/NOTICE`](src/test/resources/benchmarks/NOTICE), and verbatim licence texts under
 `benchmarks/LICENCES/`.

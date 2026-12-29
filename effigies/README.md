@@ -2,9 +2,8 @@
 
 Effigies is a Java 25 command-line application that sits **above** the [incognito](../incognito)
 anonymisation engine. It is the _authoring and orchestration_ layer: it inspects a source database's
-schema, helps you author (and, later, infer) the declarative anonymisation policy, and then drives
-incognito to produce the schema-identical, PII-free clone. PostgreSQL is the only supported
-database.
+schema, helps you write the declarative anonymisation policy, and then drives incognito to produce
+the schema-identical, PII-free clone. PostgreSQL is the only supported database.
 
 The name: an _effigy_ is a deliberately fake likeness. Effigies makes the likeness; incognito
 carries out the substitution.
@@ -23,7 +22,7 @@ Three layers, each with one job:
 | [incognito](../incognito)     | clone the schema + orchestrate the load from a policy | yes                                                                 | no                  |
 | **Effigies (this directory)** | discover schema, author/infer the policy, drive a run | authoring is advisory; the produced config + runs are deterministic | **yes - here only** |
 
-Two boundaries are deliberate and load-bearing:
+Three boundaries are deliberate:
 
 - **No model in the engine path.** Any inference - heuristic or agent-driven - is _authoring_. The
   anonymisation itself stays a deterministic, reproducible, model-free incognito run. The policy
@@ -42,10 +41,6 @@ Two boundaries are deliberate and load-bearing:
 See [ADR-0023](../docs/decisions/0023-authoring-above-the-engine.md) for the reasoning,
 [`docs/spec/effigies.md`](../docs/spec/effigies.md) for the behavioural contract, and the root
 [`docs/plan/README.md`](../docs/plan/README.md) (`**Project:** effigies` entries) for the backlog.
-
-## Status
-
-**v1.0 Complete.** The core authoring workflow is fully implemented.
 
 ## Try it in five minutes
 
@@ -67,7 +62,7 @@ Inspect the source database to emit a starter (fail-closed) `policy.yaml`:
 export IDENTIGON_SOURCE_PASSWORD="secret"
 java -jar effigies/build/libs/identigon.jar discover --source-url "jdbc:postgresql://..." --source-user "admin"
 
-# Generate a starter policy.yaml with deterministic heuristics (Phase 3)
+# Generate a starter policy.yaml with deterministic heuristics
 java -jar effigies/build/libs/identigon.jar scaffold --source-url "jdbc:postgresql://..." --source-user "admin" --out ./policy.draft.yaml
 ```
 
