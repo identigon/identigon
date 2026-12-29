@@ -23,6 +23,8 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-29
+
 ### Added
 
 - **incognito:** `SchemaDiscoveryStage.coverageWarnings` lists the tables that only the policy or
