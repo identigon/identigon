@@ -44,7 +44,8 @@ public interface IncognitoPipeline {
    */
   interface Builder {
     /**
-     * Sets the production source database to read from.
+     * Sets the production source database to read from. PostgreSQL is the only supported database
+     * (SPEC §9).
      *
      * @param source the source data source
      * @return this builder

@@ -986,7 +986,10 @@ exists to protect.
 
 ## 9. Database Load Engine & SQL Dialect (PostgreSQL)
 
-v1.0 targets **PostgreSQL** only; `GenericDialectHandler` is an uncertified ANSI fallback.
+**PostgreSQL** is the only supported database. Reading through JDBC does not make another engine
+work: engines differ in their metadata, identifier rules, generated keys, constraints, date and time
+types and DDL. Incognito does not refuse another engine. It uses `GenericDialectHandler`, an ANSI
+fallback that the project's own tests exercise on H2 and that is not supported for real data.
 
 Every table and column name in the SQL Incognito builds is double-quoted, exactly as the catalog
 reports it, so mixed-case names, reserved words and names containing spaces or quotes load and
@@ -999,7 +1002,7 @@ column labels without regard to case.
 | Dialect                        | Batch Optimisation           | Sequence Reset                  | FK / Trigger / Identity                                                                                                                    |
 | :----------------------------- | :--------------------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |
 | **PostgreSQL** (Tier-1)        | `reWriteBatchedInserts=true` | `SELECT setval('seq', max_val)` | `SET session_replication_role='replica'` (superuser) or `ALTER TABLE tbl DISABLE TRIGGER USER` (owner fallback); `OVERRIDING SYSTEM VALUE` |
-| **Generic ANSI** (uncertified) | `executeBatch()`             | dialect fallback                | standard JDBC batching                                                                                                                     |
+| **Generic ANSI** (unsupported) | `executeBatch()`             | dialect fallback                | standard JDBC batching                                                                                                                     |
 
 ---
 

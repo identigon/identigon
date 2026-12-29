@@ -32,18 +32,6 @@ each, and a foreign key between them can only keep its real key or be emptied. S
 means identifying a table by schema and name in `TableMetadata`, the dependency graph and the key
 stores, and in the policy's `tables:` keys, so it needs an ADR.
 
-## Accept an encoded, high-entropy `IDENTIGON_SALT`
-
-**Type:** feature - **Importance:** medium - **Effort:** low **Project:** effigies
-
-effigies takes `IDENTIGON_SALT`'s raw UTF-8 bytes and only checks for 16 of them, so a guessable
-passphrase - like the README's own `my-secret-salt-bytes` - weakens every persistent or reproducible
-run. Accept `hex:`- and `base64:`-prefixed values (32 random bytes recommended, e.g.
-`openssl rand -hex 32`); keep a bare value as raw UTF-8 so existing salts reproduce the same output,
-but print a warning for it; switch the README, quickstart and spec to the encoded form. The one
-incompatibility: an existing bare salt that itself begins `hex:` or `base64:` would change meaning -
-call that out in the changelog.
-
 ## Break up `TableTransformLoadStage` and `VerificationStage`
 
 **Type:** debt - **Importance:** medium - **Effort:** high **Project:** incognito
@@ -106,16 +94,6 @@ address lines agreeing with each other, ordering constraints between dates witho
 identifiers derived from other fields. `alterego`'s `RecordScope` (ADR-0008 and ADR-0009) already
 provides the mechanism; what's missing is a way for a policy to declare it. This is the
 `RecordScope` item the quickstart/Agent Skill revisit entry refers to.
-
-## Stop implying generic JDBC support
-
-**Type:** docs - **Importance:** medium - **Effort:** low
-
-The engine is built on JDBC with a `GenericDialectHandler`, but only PostgreSQL is tested and tuned.
-Metadata, identifier handling, generated keys, constraints, temporal types and DDL all differ
-between engines, which is exactly where a schema-cloning tool breaks. Say in the README, the site
-and the spec that PostgreSQL is the one supported database, and treat any other engine as untested
-until an entry like the one below proves it.
 
 ## Prove a second database engine against a realistic schema
 

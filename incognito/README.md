@@ -8,6 +8,8 @@ identifiers and quasi-identifiers are _fabricated_, not generalised or suppresse
 fabrication engine, **not** a k-anonymity / l-diversity / t-closeness implementation (those are
 explicit non-goals - see [ADR-0014](../docs/decisions/0014-fabrication-not-k-anonymity.md)).
 
+PostgreSQL is the only supported database, although the library reads and writes through JDBC.
+
 > **In one sentence:** _"I have a great production database and I want a test environment with
 > similar data volumes and similar relationships between entities, but with no danger of leaking
 > PII - a cloned database where the PII has been anonymised, and obviously anonymised, using clearly
@@ -131,8 +133,8 @@ guessed from the data ([ADR-0016](../docs/decisions/0016-declared-distinguishing
 
 Fabrication severs the linkage between the clone and real subjects, and the fictionality guarantee
 stops the clone being mistaken for real data. The per-run salt is generated fresh, never persisted
-or logged, and destroyed when the run completes. Treat any salt you supply (in `reproducible` mode)
-exactly like a credential.
+or logged, and destroyed when the run completes. A salt you supply (`persistentSalt` or
+`reproducible`) is a credential: use 32 random bytes, because a guessable one can be found by trial.
 
 ## Building
 

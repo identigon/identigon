@@ -85,10 +85,18 @@ class RunCommand {
       String saltStr = System.getenv("IDENTIGON_SALT");
       if (saltStr == null) {
         err.println(
-            "Error: IDENTIGON_SALT environment variable is required for saltMode=" + saltMode);
+            "Error: IDENTIGON_SALT environment variable is required for saltMode="
+                + saltMode
+                + ". "
+                + SaltValue.HOW_TO_CREATE);
         return 1;
       }
-      salt = saltStr.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      try {
+        salt = SaltValue.parse(saltStr, warning -> out.println("Warning: " + warning));
+      } catch (SaltValue.InvalidSaltException e) {
+        err.println("Error: " + e.getMessage());
+        return 1;
+      }
       if ("reproducible".equals(saltMode)) {
         String seedStr = System.getenv("IDENTIGON_SEED");
         if (seedStr != null) {

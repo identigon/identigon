@@ -115,6 +115,20 @@ Effigies lets the policy declare the **mode** and injects the secret salt **byte
 fixed-salt modes) from out-of-band input (§2.4). Whichever mode is chosen, incognito's DPIA report
 discloses it, so a reviewer can weigh the anonymity claim.
 
+`run` reads those bytes from `IDENTIGON_SALT`. The case of a prefix does not matter:
+
+| Value               | Salt bytes                                              |
+| ------------------- | ------------------------------------------------------- |
+| `hex:<digits>`      | The bytes that the hexadecimal digits encode            |
+| `base64:<text>`     | The bytes that the standard base64 text encodes         |
+| `passphrase:<text>` | None: refused, because the prefix is reserved           |
+| Anything else       | The value's own UTF-8 bytes, with a warning on each run |
+
+The salt must be at least 16 bytes after decoding, and 32 random bytes are recommended. The warning
+is there because a guessable salt can be found by trial: the same salt gives the same values, so
+anyone with the copy who knows one real value can test guesses. A value that cannot be decoded is
+refused before either database is opened, and no message quotes any part of `IDENTIGON_SALT`.
+
 ## 5. Relationship to incognito
 
 Effigies **reuses** rather than re-implements: schema discovery via incognito's `SchemaInspector`,

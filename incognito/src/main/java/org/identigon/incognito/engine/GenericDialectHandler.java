@@ -7,7 +7,8 @@ import java.util.stream.Collectors;
 
 /**
  * ANSI fallback generic dialect handler. Does not support trigger isolation or sequence resync.
- * Assumes strict topological ordering.
+ * Assumes strict topological ordering. Used for every engine but PostgreSQL, none of which is
+ * supported (SPEC §9).
  */
 public final class GenericDialectHandler implements DialectHandler {
 

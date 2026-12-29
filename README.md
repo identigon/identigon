@@ -19,7 +19,7 @@ container, copies a small sample database and shows you the result.
 ## Use it on your own database
 
 Download [`identigon.jar`](https://github.com/identigon/identigon/releases/latest) from the latest
-release. It needs Java 25 and a PostgreSQL database.
+release. It needs Java 25 and a PostgreSQL database, the only kind it supports.
 
 | Command    | What it does                                                        |
 | :--------- | :------------------------------------------------------------------ |

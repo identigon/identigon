@@ -30,6 +30,8 @@ restating them here too would be the same fact in two places.
   table renamed since the policy was approved is no longer left out without a message.
 - **incognito:** `DialectHandler.beginSnapshot`, which does nothing unless a dialect overrides it,
   and `SchemaInspector.discover(Connection, String)`, which inspects through an open connection.
+- **effigies:** `IDENTIGON_SALT` accepts encoded bytes, as `hex:` or `base64:` and then the text.
+  For a new salt, use `hex:` followed by the output of `openssl rand -hex 32`.
 
 ### Changed
 
@@ -37,6 +39,13 @@ restating them here too would be the same fact in two places.
   until it ends. Other sessions can still read and write those tables, but a migration that needs an
   exclusive lock on one waits for the run, and queries that arrive after the migration wait behind
   it.
+- **effigies:** `run` now warns when `IDENTIGON_SALT` is plain text, because a guessable salt can be
+  found by trial. A plain-text salt still gives the same values. **Adding a prefix to an existing
+  salt changes them.**
+- **effigies:** An `IDENTIGON_SALT` that already starts with `hex:` or `base64:` is now decoded, so
+  it gives different values or is refused. One that starts with `passphrase:` is refused, because
+  the prefix is reserved.
+- The documentation now says that PostgreSQL is the only supported database.
 
 ### Fixed
 

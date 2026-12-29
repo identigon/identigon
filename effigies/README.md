@@ -3,7 +3,8 @@
 Effigies is a Java 25 command-line application that sits **above** the [incognito](../incognito)
 anonymisation engine. It is the _authoring and orchestration_ layer: it inspects a source database's
 schema, helps you author (and, later, infer) the declarative anonymisation policy, and then drives
-incognito to produce the schema-identical, PII-free clone.
+incognito to produce the schema-identical, PII-free clone. PostgreSQL is the only supported
+database.
 
 The name: an _effigy_ is a deliberately fake likeness. Effigies makes the likeness; incognito
 carries out the substitution.
@@ -122,8 +123,9 @@ clone:
 export IDENTIGON_SOURCE_PASSWORD="secret"
 export IDENTIGON_TARGET_PASSWORD="secret"
 
-# Required for persistent/reproducible salt modes (configured in policy.yaml)
-export IDENTIGON_SALT="my-secret-salt-bytes"
+# Required for persistent/reproducible salt modes (configured in policy.yaml).
+# Create it once with `openssl rand -hex 32`, keep it in a secret store, and never commit it.
+export IDENTIGON_SALT="hex:<the 64 digits>"
 
 java -jar effigies/build/libs/identigon.jar run \
   --policy ./policy.yaml \
