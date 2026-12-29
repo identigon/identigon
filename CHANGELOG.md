@@ -23,6 +23,8 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-29
+
 ### Added
 
 - **incognito:** The README says how much heap a run needs.
