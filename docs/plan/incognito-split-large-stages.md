@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** steps 1 and 2 are done. Checked against the code of v3.7.0. Next: step 3.
+**Status:** steps 1 to 3 are done. Checked against the code of v3.7.0. Next: step 4.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -38,16 +38,13 @@ Each step is a commit that passes the full build with Docker running.
 
 2. **Replace the nine fictionality methods with one** (done)
 
-   `VerificationStage.RESERVED_SPACES` maps each strategy that has a check to its SQL condition and
+   `FictionalityCheck.RESERVED_SPACES` maps each strategy that has a check to its SQL condition and
    the end of its message. The survival check skips the strategies in that map.
 
-3. **Give each verification check its own class**
+3. **Give each verification check its own class** (done)
 
-   There are six: foreign keys, fictionality, the distinguishing lint, volume per period, survival,
-   and structural uniqueness. `VerificationStage` runs them in that order and stores the results.
-   Each takes the context, the plan and the table metadata, and adds to one shared results object:
-   the failures, warnings, failed tables, verified columns and three lists of findings. It does not
-   take an `AnonymisationReportBuilder`, which runs later and reads the results from the context.
+   `VerificationStage.CHECKS` lists the six `VerificationCheck` classes in order. Each adds to one
+   `VerificationFindings`, which the stage stores in the context at the end.
 
 4. **Pass one object to column transformers instead of eight parameters**
 
@@ -77,7 +74,7 @@ Each step is a commit that passes the full build with Docker running.
 
 ## A second database engine
 
-`VerificationStage` holds SQL that is specific to PostgreSQL, outside `DialectHandler`:
+The verification checks hold SQL that is specific to PostgreSQL, outside `DialectHandler`:
 `date_trunc`, `!~`, `REGEXP_REPLACE` with the `g` flag, `RIGHT`, `LIMIT` and `pg_stats`. Keep each
 in one place in its own check, so that it can move to the dialect later. Do not add dialect methods
 in this work: what they should look like depends on the second engine.
