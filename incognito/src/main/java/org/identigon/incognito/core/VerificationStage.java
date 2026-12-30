@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
@@ -146,6 +147,57 @@ public final class VerificationStage implements PipelineStage {
           "09098790");
 
   /**
+   * The values one of alterego's typed generators can produce, none of which can be real.
+   *
+   * @param condition gives the SQL that is true of a value in the space, for a quoted column name
+   * @param problem what a value outside the space is, for the message after a count of them
+   */
+  private record ReservedSpace(UnaryOperator<String> condition, String problem) {}
+
+  /**
+   * Every strategy with a typed fictionality check. Any other strategy has no guarantee to verify,
+   * so its columns get the source-value survival check instead (SPEC §4.3).
+   */
+  private static final Map<DirectIdStrategy, ReservedSpace> RESERVED_SPACES =
+      Map.of(
+          DirectIdStrategy.ALTEREGO_EMAIL,
+          new ReservedSpace(
+              column -> anyOf(RESERVED_EMAIL_DOMAINS, d -> column + " LIKE '%@" + d + "'"),
+              "email(s) not using RFC 2606 reserved domains"),
+          DirectIdStrategy.ALTEREGO_POSTCODE,
+          new ReservedSpace(
+              column ->
+                  anyOf(POSTCODE_NEVER_USED_LETTERS, l -> "RIGHT(" + column + ", 1) = '" + l + "'"),
+              "postcode(s) not using the guaranteed-fictional inward-code letter"),
+          DirectIdStrategy.ALTEREGO_DOMAIN,
+          new ReservedSpace(
+              column -> column + " ~ '" + RESERVED_DOMAIN_REGEX + "'",
+              "domain(s) not using RFC 2606 reserved domains/TLDs"),
+          DirectIdStrategy.ALTEREGO_URL,
+          new ReservedSpace(
+              column -> column + " ~ '" + RESERVED_URL_REGEX + "'",
+              "URL(s) not using a reserved scheme/domain"),
+          DirectIdStrategy.ALTEREGO_PHONE,
+          new ReservedSpace(
+              VerificationStage::isReservedPhoneNumber,
+              "phone number(s) not using a reserved Ofcom drama-number range"),
+          DirectIdStrategy.ALTEREGO_NINO,
+          startingWith(
+              NINO_RESERVED_PREFIX, "NINO(s) not using the guaranteed-fictional QQ prefix"),
+          DirectIdStrategy.ALTEREGO_NHS_NUMBER,
+          startingWith(
+              NHS_NUMBER_RESERVED_PREFIX,
+              "NHS number(s) not using the reserved 999 test-range prefix"),
+          DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER,
+          startingWith(
+              PASSPORT_NUMBER_RESERVED_PREFIX,
+              "passport number(s) not using the structurally-impossible ZZ prefix"),
+          DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER,
+          startingWith(
+              DRIVING_LICENCE_NUMBER_RESERVED_PREFIX,
+              "driving licence number(s) not using the zero-letter-surname 99999 block"));
+
+  /**
    * Margin above the threshold at which we skip the pg_stats pre-filter and run the exact count
    * directly. If pg_stats reports n_distinct within this factor of the threshold we fall through to
    * the exact query to avoid false negatives from stale statistics.
@@ -276,34 +328,13 @@ public final class VerificationStage implements PipelineStage {
           String columnName = colPolicy.columnName();
           String columnKey = tableName + "." + columnName;
           DirectIdStrategy strategy = colPolicy.directIdStrategy();
-          int failuresBefore = failures.size();
-          if (strategy == DirectIdStrategy.ALTEREGO_EMAIL) {
-            verifyEmailFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_POSTCODE) {
-            verifyPostcodeFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_DOMAIN) {
-            verifyDomainFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_URL) {
-            verifyUrlFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_PHONE) {
-            verifyPhoneFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_NINO) {
-            verifyNinoFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_NHS_NUMBER) {
-            verifyNhsNumberFictionality(targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER) {
-            verifyPassportNumberFictionality(
-                targetConn, tableName, columnName, failures, failedTables);
-          } else if (strategy == DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER) {
-            verifyDrivingLicenceNumberFictionality(
-                targetConn, tableName, columnName, failures, failedTables);
-          } else {
-            // ALTEREGO_GENERIC (or any strategy with no typed check): no fictionality
-            // guarantee to verify - deliberately NOT added to fictionalityVerifiedColumns,
-            // the fix for the DPIA report overstating this column's guarantee (SPEC §4.3).
-            continue;
-          }
-          if (failures.size() == failuresBefore) {
+          ReservedSpace reserved = strategy == null ? null : RESERVED_SPACES.get(strategy);
+          // ALTEREGO_GENERIC (or any strategy with no typed check) has no fictionality guarantee
+          // to verify, so it is deliberately NOT added to fictionalityVerifiedColumns: the DPIA
+          // report must not overstate this column's guarantee (SPEC §4.3).
+          if (reserved != null
+              && verifyFictionality(
+                  targetConn, tableName, columnName, reserved, failures, failedTables)) {
             fictionalityVerifiedColumns.add(columnKey);
           }
         }
@@ -492,19 +523,10 @@ public final class VerificationStage implements PipelineStage {
           if (colPolicy.role() != ColumnRole.DIRECT_ID) {
             continue;
           }
-          // Email/postcode/domain/URL/phone/NINO/NHS-number/passport-number/driving-licence
-          // fictionality is already checked in section 2 against an absolute
-          // reserved-value guarantee; this survival net is for other strategies.
+          // A strategy with a reserved space is already checked in section 2, against an absolute
+          // guarantee; this survival net is for the others.
           DirectIdStrategy strategy = colPolicy.directIdStrategy();
-          if (strategy == DirectIdStrategy.ALTEREGO_EMAIL
-              || strategy == DirectIdStrategy.ALTEREGO_POSTCODE
-              || strategy == DirectIdStrategy.ALTEREGO_DOMAIN
-              || strategy == DirectIdStrategy.ALTEREGO_URL
-              || strategy == DirectIdStrategy.ALTEREGO_PHONE
-              || strategy == DirectIdStrategy.ALTEREGO_NINO
-              || strategy == DirectIdStrategy.ALTEREGO_NHS_NUMBER
-              || strategy == DirectIdStrategy.ALTEREGO_PASSPORT_NUMBER
-              || strategy == DirectIdStrategy.ALTEREGO_DRIVING_LICENCE_NUMBER) {
+          if (strategy != null && RESERVED_SPACES.containsKey(strategy)) {
             continue;
           }
 
@@ -730,342 +752,61 @@ public final class VerificationStage implements PipelineStage {
     }
   }
 
-  private void verifyEmailFictionality(
+  private static ReservedSpace startingWith(String prefix, String problem) {
+    return new ReservedSpace(column -> column + " LIKE '" + prefix + "%'", problem);
+  }
+
+  /** Compares digits only, so that spaces or a leading + never cause a false failure. */
+  private static String isReservedPhoneNumber(String column) {
+    String digits = "REGEXP_REPLACE(" + column + ", '[^0-9]', '', 'g')";
+    return anyOf(PHONE_RESERVED_PREFIXES, prefix -> digits + " LIKE '" + prefix + "___'");
+  }
+
+  private static String anyOf(List<String> values, UnaryOperator<String> condition) {
+    return values.stream().map(condition).collect(Collectors.joining(" OR "));
+  }
+
+  /**
+   * Records a failure if any value of a column is outside the reserved space of its generator.
+   *
+   * @return whether every value is inside it
+   */
+  private boolean verifyFictionality(
       SchemaConnection conn,
       String tableName,
       String columnName,
+      ReservedSpace reserved,
       List<String> failures,
       java.util.Set<String> failedTables)
       throws SQLException {
-
-    // Check that all non-null email values end with a reserved domain.
-    String domainCondition =
-        RESERVED_EMAIL_DOMAINS.stream()
-            .map(d -> SqlIdentifiers.quote(columnName) + " LIKE '%@" + d + "'")
-            .collect(Collectors.joining(" OR "));
-
+    String column = SqlIdentifiers.quote(columnName);
     String sql =
         "SELECT COUNT(*) FROM "
             + conn.table(tableName)
             + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND NOT ("
-            + domainCondition
+            + column
+            + " IS NOT NULL AND NOT ("
+            + reserved.condition().apply(column)
             + ")";
 
     try (Statement stmt = conn.createStatement();
         ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " email(s) not using RFC 2606 reserved domains");
-        failedTables.add(tableName);
+      rs.next();
+      long outside = rs.getLong(1);
+      if (outside == 0) {
+        return true;
       }
-    }
-  }
-
-  private void verifyPostcodeFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    // Every non-null postcode's inward code must end in one of the never-used letters.
-    String letterCondition =
-        POSTCODE_NEVER_USED_LETTERS.stream()
-            .map(l -> "RIGHT(" + SqlIdentifiers.quote(columnName) + ", 1) = '" + l + "'")
-            .collect(Collectors.joining(" OR "));
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND NOT ("
-            + letterCondition
-            + ")";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " postcode(s) not using the guaranteed-fictional inward-code letter");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyDomainFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " !~ '"
-            + RESERVED_DOMAIN_REGEX
-            + "'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " domain(s) not using RFC 2606 reserved domains/TLDs");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyUrlFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " !~ '"
-            + RESERVED_URL_REGEX
-            + "'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " URL(s) not using a reserved scheme/domain");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyPhoneFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    // Strip every non-digit character (spaces, the leading +44, etc.) before matching, so
-    // formatting differences never cause a false failure - only the digit sequence matters.
-    String digitsExpr =
-        "REGEXP_REPLACE(" + SqlIdentifiers.quote(columnName) + ", '[^0-9]', '', 'g')";
-    String prefixCondition =
-        PHONE_RESERVED_PREFIXES.stream()
-            .map(prefix -> digitsExpr + " LIKE '" + prefix + "___'")
-            .collect(Collectors.joining(" OR "));
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND NOT ("
-            + prefixCondition
-            + ")";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " phone number(s) not using a reserved Ofcom drama-number range");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyNinoFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " NOT LIKE '"
-            + NINO_RESERVED_PREFIX
-            + "%'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " NINO(s) not using the guaranteed-fictional QQ prefix");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyNhsNumberFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " NOT LIKE '"
-            + NHS_NUMBER_RESERVED_PREFIX
-            + "%'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " NHS number(s) not using the reserved 999 test-range prefix");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyPassportNumberFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " NOT LIKE '"
-            + PASSPORT_NUMBER_RESERVED_PREFIX
-            + "%'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " passport number(s) not using the structurally-impossible ZZ prefix");
-        failedTables.add(tableName);
-      }
-    }
-  }
-
-  private void verifyDrivingLicenceNumberFictionality(
-      SchemaConnection conn,
-      String tableName,
-      String columnName,
-      List<String> failures,
-      java.util.Set<String> failedTables)
-      throws SQLException {
-
-    String sql =
-        "SELECT COUNT(*) FROM "
-            + conn.table(tableName)
-            + " WHERE "
-            + SqlIdentifiers.quote(columnName)
-            + " IS NOT NULL"
-            + " AND "
-            + SqlIdentifiers.quote(columnName)
-            + " NOT LIKE '"
-            + DRIVING_LICENCE_NUMBER_RESERVED_PREFIX
-            + "%'";
-
-    try (Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql)) {
-      if (rs.next() && rs.getLong(1) > 0) {
-        failures.add(
-            "Fictionality violation: "
-                + tableName
-                + "."
-                + columnName
-                + " has "
-                + rs.getLong(1)
-                + " driving licence number(s) not using the zero-letter-surname 99999 block");
-        failedTables.add(tableName);
-      }
+      failures.add(
+          "Fictionality violation: "
+              + tableName
+              + "."
+              + columnName
+              + " has "
+              + outside
+              + " "
+              + reserved.problem());
+      failedTables.add(tableName);
+      return false;
     }
   }
 

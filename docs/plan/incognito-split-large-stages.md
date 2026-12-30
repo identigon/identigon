@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** step 1 is done. Checked against the code of v3.7.0. Next: step 2.
+**Status:** steps 1 and 2 are done. Checked against the code of v3.7.0. Next: step 3.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -36,12 +36,10 @@ Each step is a commit that passes the full build with Docker running.
    move. Not covered: the sequence fallback for a numeric `UNIQUE_CANDIDATE_KEY`, which depends on
    the salt, and the failures of the database itself.
 
-2. **Replace the nine fictionality methods with one**
+2. **Replace the nine fictionality methods with one** (done)
 
-   They run the same query and differ in the condition and the end of the message. Use one method
-   and a map from `DirectIdStrategy` to those two things. The survival check skips the same nine
-   strategies through a list of its own; use the map's keys instead, so that the two cannot drift
-   apart.
+   `VerificationStage.RESERVED_SPACES` maps each strategy that has a check to its SQL condition and
+   the end of its message. The survival check skips the strategies in that map.
 
 3. **Give each verification check its own class**
 
