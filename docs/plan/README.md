@@ -36,10 +36,11 @@ stores, and in the policy's `tables:` keys, so it needs an ADR.
 
 **Type:** debt - **Importance:** medium - **Effort:** high **Project:** incognito
 
-Both are over 1,200 lines, held under PMD only by excluding its size and complexity rules.
-`VerificationStage.process` alone runs six independent checks in ~470 lines, nine fictionality
-checks are near-copies of one query, and every column transformer takes eight parameters. Proposed
-split in `docs/plan/incognito-split-large-stages.md`.
+Both are over 1,200 lines. `VerificationStage.process` alone runs six independent checks in 434
+lines, nine fictionality checks are near-copies of one query, and every column transformer takes
+eight parameters. No test makes a fictionality check fail, so those tests come first. Doing this
+before the composite-key and second-engine entries makes both easier. Steps in
+`docs/plan/incognito-split-large-stages.md`.
 
 ## Hold less for linked dates and inherited attributes
 
