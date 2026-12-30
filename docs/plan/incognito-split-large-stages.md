@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** steps 1 to 5 are done. Checked against the code of v3.7.0. Next: step 6.
+**Status:** steps 1 to 6 are done. Checked against the code of v3.7.0. Next: step 7.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -54,15 +54,15 @@ Each step is a commit that passes the full build with Docker running.
 5. **Move the transformer factories out of `TableTransformLoadStage`** (done)
 
    Each kind of column has a class whose name ends in `Transformers`.
-   `TableTransformLoadStage.buildTransformer` chooses between them by role. `QuasiIdTransformers`
-   calls `DirectIdTransformers.buildDirectIdTransformer`, so that there is still one map from
-   strategy to generator.
+   `RowTransformer.buildTransformer` chooses between them by role. `QuasiIdTransformers` calls
+   `DirectIdTransformers.buildDirectIdTransformer`, so that there is still one map from strategy to
+   generator.
 
-6. **Split what remains of `TableTransformLoadStage`**
+6. **Split what remains of `TableTransformLoadStage`** (done)
 
-   Move the work on one row out of `processTable`, which keeps the connections, the loop and the
-   commit. Move the comparison of source and target tables, and the dropping and recreating of
-   foreign keys, out of `process`.
+   `RowTransformer` does the work on one row. `TargetTablesCheck` compares the source and target
+   tables, and `CyclicForeignKeys` drops and recreates foreign keys. `processTable` keeps the
+   connections, the loop and the commit.
 
 7. **Tidy up**
 
@@ -89,7 +89,10 @@ classes, nine of them in `AlterEgo`. Fix those and turn it on in step 7.
 
 - `./gradlew build` passes with no test skipped, and what the tests from step 1 assert is unchanged
   after every later step.
-- `largeVolumeBenchmark` shows no slower run and no higher heap than before step 4.
+- `largeVolumeBenchmark` shows no higher heap than before step 4, and no slowdown that can be told
+  from noise. After step 6 it held 107 bytes a row, against 106. In two sets of eight pairs the
+  median load was 2% faster and 3% slower. Old code compared with itself differed by up to 7%, so a
+  difference of a few percent cannot be ruled out.
 - No method of either class is over 100 lines.
 - The comment on `NcssCount` in `config/pmd/ruleset.xml`, which points to the plan entry, is
   corrected.

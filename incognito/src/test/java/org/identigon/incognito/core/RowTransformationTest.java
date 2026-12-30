@@ -297,6 +297,34 @@ class RowTransformationTest {
     assertNull(row(target, "contract", 2).get("firm_name"));
   }
 
+  /**
+   * The place comes from the row's key, so rows that share a real postcode do not share a new one.
+   */
+  @Test
+  void rowsWithTheSamePostcodeGetDifferentOnes() throws SQLException {
+    String ddl =
+        """
+        CREATE TABLE "branch" ("id" BIGINT PRIMARY KEY, "postcode" VARCHAR(10));
+        """;
+    DataSource source =
+        freshDb(ddl + "INSERT INTO \"branch\" SELECT X, 'AA1 1AA' FROM SYSTEM_RANGE(1, 20);");
+    DataSource target = freshDb(ddl);
+
+    load(
+        source,
+        target,
+        AnonymisationPolicy.builder()
+            .table(
+                "branch",
+                t ->
+                    t.column(id())
+                        .column(
+                            "postcode", ColumnRole.DIRECT_ID, DirectIdStrategy.ALTEREGO_POSTCODE))
+            .build());
+
+    assertTrue(count(target, "(SELECT DISTINCT \"postcode\" FROM \"branch\")") > 1, "all the same");
+  }
+
   // --- helpers ---
 
   private static AnonymisationPolicy linesAndParcels() {

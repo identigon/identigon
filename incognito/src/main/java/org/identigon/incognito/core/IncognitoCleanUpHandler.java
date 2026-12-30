@@ -147,7 +147,7 @@ public final class IncognitoCleanUpHandler {
       // Recreate any FK constraints dropped for an owner-mode cyclic load (SPEC §9). The tables
       // were just emptied, so the constraints validate trivially - leaving them dropped would be
       // a silent schema regression.
-      Object droppedObj = context.attributes().get("incognito.droppedForeignKeys");
+      Object droppedObj = context.attributes().get(CyclicForeignKeys.ATTR_DROPPED);
       if (droppedObj instanceof List<?> droppedList && !droppedList.isEmpty()) {
         try {
           List<DialectHandler.DroppedForeignKey> dropped =

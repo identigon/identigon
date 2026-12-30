@@ -12,12 +12,12 @@ data, and no benchmark hits it - but the feature is absent.
 ## 2. Why this is bigger than "widen the deferred UPDATE" (correction)
 
 An earlier draft of this task assumed the only fix was to make the pass-2 cyclic-FK `UPDATE` key on
-all PK columns instead of one (the guard in `TableTransformLoadStage` that rejects
-`targetPk == null || compositePk`). **That is necessary but not sufficient, and on its own is
+all PK columns instead of one (the guard in `RowTransformer.deferUpdates` that rejects
+`targetKey == null || compositeKey`). **That is necessary but not sufficient, and on its own is
 unreachable.** The reason is structural:
 
 - A single-column FK is only _deferred_ when its target row is **not yet mapped** at apply time - a
-  genuine forward reference, which only happens **inside a cycle** (`buildFkTransformer`,
+  genuine forward reference, which only happens **inside a cycle** (`ForeignKeyTransformers`,
   single-column branch: `keyStore.get(...)` misses, then `cyclicTables.contains(...)` ->
   `CyclicFkException`).
 - For a **composite-PK** table's FK to defer, that table must therefore be _in_ the cycle - which
