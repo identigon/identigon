@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Handles database dialect-specific load mechanics, such as trigger isolation, batch rewriting,
@@ -112,7 +113,7 @@ public interface DialectHandler {
    * @throws SQLException if a constraint cannot be dropped (e.g. the role does not own the table)
    */
   default List<DroppedForeignKey> dropForeignKeysReferencing(
-      Connection targetConn, java.util.Set<String> cyclicParentTables) throws SQLException {
+      Connection targetConn, Set<String> cyclicParentTables) throws SQLException {
     return List.of();
   }
 

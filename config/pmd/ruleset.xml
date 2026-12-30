@@ -53,7 +53,6 @@
         <exclude name="UselessParentheses"/>
         <exclude name="PrematureDeclaration"/>
         <!-- Exclusions for existing codebase -->
-        <exclude name="UnnecessaryFullyQualifiedName"/>
         <exclude name="ControlStatementBraces"/>
         <exclude name="UseUnderscoresInNumericLiterals"/>
         <exclude name="LinguisticNaming"/>
@@ -84,8 +83,8 @@
              Xdoclint:all-enforced @throws Javadoc - not an oversight. -->
         <exclude name="AvoidUncheckedExceptionsInSignatures"/>
         <!-- Matches the existing CognitiveComplexity/CyclomaticComplexity/NPathComplexity/GodClass
-             exclusions above: a streaming per-table pipeline method is kept together deliberately
-             rather than split for its own sake (see the plan entry in docs/plan/README.md). -->
+             exclusions above: a method that does one job in sequence, such as RunCommand's or
+             SchemaDiscoveryStage's, is not split only to meet a statement count. -->
         <exclude name="NcssCount"/>
         <!-- `throws Exception` on a @Test method is the standard JUnit convention; the test body
              calls varied checked-exception-throwing JDBC/IO APIs without needing to enumerate them. -->

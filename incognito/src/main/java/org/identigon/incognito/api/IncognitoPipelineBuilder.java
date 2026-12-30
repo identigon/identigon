@@ -1,9 +1,26 @@
 package org.identigon.incognito.api;
 
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
+import org.identigon.alterego.AlterEgo;
+import org.identigon.alterego.store.InMemoryMappingStore;
+import org.identigon.alterego.store.MappingStore;
+import org.identigon.incognito.core.AnonymisationReportBuilder;
+import org.identigon.incognito.core.DefaultIncognitoPipeline;
+import org.identigon.incognito.core.DefaultPipelineContext;
+import org.identigon.incognito.core.InMemoryAttributeCascadeStore;
+import org.identigon.incognito.core.InMemoryKeyTranslationStore;
+import org.identigon.incognito.core.NonEmptyTargetGuardStage;
+import org.identigon.incognito.core.SchemaDiscoveryStage;
+import org.identigon.incognito.core.TableTransformLoadStage;
+import org.identigon.incognito.core.VerificationStage;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 
 /**
@@ -107,7 +124,7 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
         switch (resolvedSaltMode) {
           case EPHEMERAL -> {
             byte[] ephemeral = new byte[32];
-            new java.security.SecureRandom().nextBytes(ephemeral);
+            new SecureRandom().nextBytes(ephemeral);
             yield ephemeral;
           }
           case PERSISTENT -> this.salt == null ? null : this.salt.clone();
@@ -118,11 +135,10 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
               this.salt == null ? null : deriveReproducibleSalt(this.salt, this.seed);
         };
 
-    org.identigon.alterego.store.MappingStore alterEgoStore =
-        new org.identigon.alterego.store.InMemoryMappingStore();
+    MappingStore alterEgoStore = new InMemoryMappingStore();
 
-    org.identigon.alterego.AlterEgo alterEgo =
-        org.identigon.alterego.AlterEgo.builder()
+    AlterEgo alterEgo =
+        AlterEgo.builder()
             .salt(effectiveSalt)
             .locale(this.locale)
             .rawMappingKeys(false)
@@ -130,43 +146,29 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
             .build();
 
     KeyTranslationStore resolvedKeyStore =
-        this.keyStore != null
-            ? this.keyStore
-            : new org.identigon.incognito.core.InMemoryKeyTranslationStore();
+        this.keyStore != null ? this.keyStore : new InMemoryKeyTranslationStore();
 
     PipelineContext context =
-        new org.identigon.incognito.core.DefaultPipelineContext(
+        new DefaultPipelineContext(
             source,
             target,
             resolvedKeyStore,
-            new org.identigon.incognito.core.InMemoryAttributeCascadeStore(),
+            new InMemoryAttributeCascadeStore(),
             alterEgo,
             policy,
-            new java.util.concurrent.ConcurrentHashMap<>());
+            new ConcurrentHashMap<>());
 
     // Disclose how this run was keyed so the DPIA report can state the anonymity claim's strength
     // (SPEC §5.1/§5.2) - a PERSISTENT/REPRODUCIBLE run forfeits irreversibility and a reviewer
     // must see that, not infer it.
-    context
-        .attributes()
-        .put(
-            org.identigon.incognito.core.AnonymisationReportBuilder.ATTR_SALT_MODE,
-            resolvedSaltMode);
+    context.attributes().put(AnonymisationReportBuilder.ATTR_SALT_MODE, resolvedSaltMode);
 
     if (this.keyStore == null) {
-      context
-          .attributes()
-          .put(
-              org.identigon.incognito.core.TableTransformLoadStage.ATTR_REFERENCED_KEYS_ONLY,
-              Boolean.TRUE);
+      context.attributes().put(TableTransformLoadStage.ATTR_REFERENCED_KEYS_ONLY, Boolean.TRUE);
     }
 
     if (allowNonEmptyTarget) {
-      context
-          .attributes()
-          .put(
-              org.identigon.incognito.core.NonEmptyTargetGuardStage.ATTR_ALLOW_NON_EMPTY_TARGET,
-              Boolean.TRUE);
+      context.attributes().put(NonEmptyTargetGuardStage.ATTR_ALLOW_NON_EMPTY_TARGET, Boolean.TRUE);
     }
 
     // If the caller supplied no stages, assemble the standard v1.0 pipeline so the
@@ -174,14 +176,13 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
     List<PipelineStage> resolvedStages =
         stages.isEmpty()
             ? List.of(
-                new org.identigon.incognito.core.SchemaDiscoveryStage(),
-                new org.identigon.incognito.core.NonEmptyTargetGuardStage(),
-                new org.identigon.incognito.core.TableTransformLoadStage(),
-                new org.identigon.incognito.core.VerificationStage())
+                new SchemaDiscoveryStage(),
+                new NonEmptyTargetGuardStage(),
+                new TableTransformLoadStage(),
+                new VerificationStage())
             : stages;
 
-    return new org.identigon.incognito.core.DefaultIncognitoPipeline(
-        context, resolvedStages, effectiveSalt);
+    return new DefaultIncognitoPipeline(context, resolvedStages, effectiveSalt);
   }
 
   /**
@@ -193,11 +194,11 @@ final class IncognitoPipelineBuilder implements IncognitoPipeline.Builder {
    */
   static byte[] deriveReproducibleSalt(byte[] salt, long seed) {
     try {
-      java.security.MessageDigest sha256 = java.security.MessageDigest.getInstance("SHA-256");
+      MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
       sha256.update(salt);
-      sha256.update(java.nio.ByteBuffer.allocate(Long.BYTES).putLong(seed).array());
+      sha256.update(ByteBuffer.allocate(Long.BYTES).putLong(seed).array());
       return sha256.digest();
-    } catch (java.security.NoSuchAlgorithmException e) {
+    } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 unavailable", e);
     }
   }

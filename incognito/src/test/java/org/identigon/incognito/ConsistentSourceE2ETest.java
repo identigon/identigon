@@ -135,8 +135,7 @@ class ConsistentSourceE2ETest {
         "CREATE ROLE reader LOGIN PASSWORD 'reader';"
             + "GRANT SELECT ON ALL TABLES IN SCHEMA public TO reader;"
             + "REVOKE SELECT ON pg_catalog.pg_stats FROM PUBLIC");
-    DataSource asReader =
-        new SimpleDataSource(((SimpleDataSource) source).url(), "reader", "reader");
+    DataSource asReader = new TestDataSource(((TestDataSource) source).url(), "reader", "reader");
 
     assertTrue(run(asReader, target, () -> count(asReader, "parent")).success());
     assertEquals(ROWS, count(target, "child"));
@@ -244,7 +243,7 @@ class ConsistentSourceE2ETest {
       stmt.execute("CREATE DATABASE " + name);
     }
     DataSource ds =
-        new SimpleDataSource(
+        new TestDataSource(
             "jdbc:postgresql://" + pg.getHost() + ":" + pg.getFirstMappedPort() + "/" + name,
             pg.getUsername(),
             pg.getPassword());
@@ -265,49 +264,6 @@ class ConsistentSourceE2ETest {
         ResultSet rs = stmt.executeQuery("SELECT count(*) FROM " + table)) {
       rs.next();
       return rs.getLong(1);
-    }
-  }
-
-  private record SimpleDataSource(String url, String user, String password) implements DataSource {
-    @Override
-    public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, user, password);
-    }
-
-    @Override
-    public Connection getConnection(String u, String p) throws SQLException {
-      return DriverManager.getConnection(url, u, p);
-    }
-
-    @Override
-    public java.io.PrintWriter getLogWriter() {
-      return null;
-    }
-
-    @Override
-    public void setLogWriter(java.io.PrintWriter out) {}
-
-    @Override
-    public int getLoginTimeout() {
-      return 0;
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) {}
-
-    @Override
-    public java.util.logging.Logger getParentLogger() {
-      return java.util.logging.Logger.getGlobal();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-      throw new SQLException("Not a wrapper");
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) {
-      return false;
     }
   }
 }

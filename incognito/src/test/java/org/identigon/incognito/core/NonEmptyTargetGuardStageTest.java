@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.identigon.incognito.TestDataSource;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.IncognitoPipeline;
@@ -38,7 +39,7 @@ class NonEmptyTargetGuardStageTest {
         stmt.execute("INSERT INTO CUSTOMERS (ID) VALUES (999)");
       }
     }
-    return new SimpleDataSource(url, "sa", "");
+    return new TestDataSource(url, "sa", "");
   }
 
   private AnonymisationPolicy policy() {
@@ -103,48 +104,5 @@ class NonEmptyTargetGuardStageTest {
                 .build()
                 .execute(),
         "--force (allowNonEmptyTarget()) must let the run proceed despite existing data");
-  }
-
-  private record SimpleDataSource(String url, String user, String password) implements DataSource {
-    @Override
-    public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, user, password);
-    }
-
-    @Override
-    public Connection getConnection(String u, String p) throws SQLException {
-      return DriverManager.getConnection(url, u, p);
-    }
-
-    @Override
-    public java.io.PrintWriter getLogWriter() {
-      return null;
-    }
-
-    @Override
-    public void setLogWriter(java.io.PrintWriter out) {}
-
-    @Override
-    public int getLoginTimeout() {
-      return 0;
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) {}
-
-    @Override
-    public java.util.logging.Logger getParentLogger() {
-      return java.util.logging.Logger.getGlobal();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-      throw new SQLException("Not a wrapper");
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) {
-      return false;
-    }
   }
 }

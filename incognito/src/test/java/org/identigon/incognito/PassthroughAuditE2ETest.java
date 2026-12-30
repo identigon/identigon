@@ -92,8 +92,8 @@ class PassthroughAuditE2ETest {
         }
       }
 
-      sourceDs = new SimpleDataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
-      targetDs = new SimpleDataSource(targetUrl, pg.getUsername(), pg.getPassword());
+      sourceDs = new TestDataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
+      targetDs = new TestDataSource(targetUrl, pg.getUsername(), pg.getPassword());
     } catch (SQLException e) {
       throw new RuntimeException("Failed to set up passthrough-audit E2E databases", e);
     }
@@ -159,49 +159,6 @@ class PassthroughAuditE2ETest {
         var rs = stmt.executeQuery("SELECT COUNT(*) FROM docs WHERE meta->>'k' IN ('1','2')")) {
       rs.next();
       assertEquals(2, rs.getLong(1), "jsonb payload kept intact");
-    }
-  }
-
-  private record SimpleDataSource(String url, String user, String password) implements DataSource {
-    @Override
-    public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, user, password);
-    }
-
-    @Override
-    public Connection getConnection(String u, String p) throws SQLException {
-      return DriverManager.getConnection(url, u, p);
-    }
-
-    @Override
-    public java.io.PrintWriter getLogWriter() {
-      return null;
-    }
-
-    @Override
-    public void setLogWriter(java.io.PrintWriter out) {}
-
-    @Override
-    public int getLoginTimeout() {
-      return 0;
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) {}
-
-    @Override
-    public java.util.logging.Logger getParentLogger() {
-      return java.util.logging.Logger.getGlobal();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-      throw new SQLException("Not a wrapper");
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) {
-      return false;
     }
   }
 }

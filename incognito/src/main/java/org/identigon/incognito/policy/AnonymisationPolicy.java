@@ -5,6 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.identigon.incognito.api.DistinguishingLint;
+import org.identigon.incognito.api.SaltMode;
+import org.identigon.incognito.api.StructuralUniquenessMode;
 
 /**
  * Top-level anonymisation policy: default parameters and table-level policies. The fabrication
@@ -30,11 +33,11 @@ import java.util.function.Consumer;
  */
 public record AnonymisationPolicy(
     int maxCategoricalCardinality,
-    org.identigon.incognito.api.DistinguishingLint distinguishingLint,
-    org.identigon.incognito.api.StructuralUniquenessMode structuralUniqueness,
+    DistinguishingLint distinguishingLint,
+    StructuralUniquenessMode structuralUniqueness,
     int structuralRarenessK,
     Map<String, TablePolicy> tables,
-    org.identigon.incognito.api.SaltMode saltMode,
+    SaltMode saltMode,
     String schema) {
   /** Takes an unmodifiable, order-preserving defensive copy of the table map. */
   public AnonymisationPolicy {
@@ -66,14 +69,11 @@ public record AnonymisationPolicy(
     public Builder() {}
 
     private int maxCategoricalCardinality = 64;
-    private org.identigon.incognito.api.DistinguishingLint distinguishingLint =
-        org.identigon.incognito.api.DistinguishingLint.WARN;
-    private org.identigon.incognito.api.StructuralUniquenessMode structuralUniqueness =
-        org.identigon.incognito.api.StructuralUniquenessMode.OFF;
+    private DistinguishingLint distinguishingLint = DistinguishingLint.WARN;
+    private StructuralUniquenessMode structuralUniqueness = StructuralUniquenessMode.OFF;
     private int structuralRarenessK = 5;
     private final Map<String, TablePolicy> tables = new LinkedHashMap<>();
-    private org.identigon.incognito.api.SaltMode saltMode =
-        org.identigon.incognito.api.SaltMode.EPHEMERAL;
+    private SaltMode saltMode = SaltMode.EPHEMERAL;
     private String schema;
 
     /**
@@ -93,8 +93,7 @@ public record AnonymisationPolicy(
      * @param distinguishingLint WARN (default), ERROR, or OFF
      * @return this builder
      */
-    public Builder distinguishingLint(
-        org.identigon.incognito.api.DistinguishingLint distinguishingLint) {
+    public Builder distinguishingLint(DistinguishingLint distinguishingLint) {
       this.distinguishingLint = distinguishingLint;
       return this;
     }
@@ -105,8 +104,7 @@ public record AnonymisationPolicy(
      * @param structuralUniqueness OFF (default) or REPORT
      * @return this builder
      */
-    public Builder structuralUniqueness(
-        org.identigon.incognito.api.StructuralUniquenessMode structuralUniqueness) {
+    public Builder structuralUniqueness(StructuralUniquenessMode structuralUniqueness) {
       this.structuralUniqueness = structuralUniqueness;
       return this;
     }
@@ -132,7 +130,7 @@ public record AnonymisationPolicy(
      * @param saltMode EPHEMERAL (default), PERSISTENT, or REPRODUCIBLE
      * @return this builder
      */
-    public Builder saltMode(org.identigon.incognito.api.SaltMode saltMode) {
+    public Builder saltMode(SaltMode saltMode) {
       this.saltMode = saltMode;
       return this;
     }

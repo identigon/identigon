@@ -32,16 +32,6 @@ each, and a foreign key between them can only keep its real key or be emptied. S
 means identifying a table by schema and name in `TableMetadata`, the dependency graph and the key
 stores, and in the policy's `tables:` keys, so it needs an ADR.
 
-## Break up `TableTransformLoadStage` and `VerificationStage`
-
-**Type:** debt - **Importance:** medium - **Effort:** high **Project:** incognito
-
-Both are over 1,200 lines. `VerificationStage.process` alone runs six independent checks in 434
-lines, nine fictionality checks are near-copies of one query, and every column transformer takes
-eight parameters. The tests that the split relies on are written. Doing this before the
-composite-key and second-engine entries makes both easier. Steps in
-`docs/plan/incognito-split-large-stages.md`.
-
 ## Hold less for linked dates and inherited attributes
 
 **Type:** debt - **Importance:** low - **Effort:** medium **Project:** incognito

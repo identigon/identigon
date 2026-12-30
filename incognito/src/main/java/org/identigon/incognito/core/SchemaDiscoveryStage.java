@@ -1,7 +1,20 @@
 package org.identigon.incognito.core;
 
+import java.sql.JDBCType;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.identigon.incognito.api.AnonymisationReport;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
 import org.identigon.incognito.api.IncognitoException;
@@ -69,9 +82,8 @@ public final class SchemaDiscoveryStage implements PipelineStage {
     List<SchemaInspector.TableMetadata> metadata = discovery.tables();
 
     // 2. Validate policy against the discovered schema (fail-closed; SPEC §7.2).
-    java.util.Map<
-            String, java.util.List<org.identigon.incognito.api.AnonymisationReport.InferSuggestion>>
-        suggestions = validate(metadata, context.policy());
+    Map<String, List<AnonymisationReport.InferSuggestion>> suggestions =
+        validate(metadata, context.policy());
 
     // 3. Build the topological execution plan.
     TableDependencyGraph.TopologicalExecutionPlan plan =
@@ -94,7 +106,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
             + plan.sequentialTableOrder()
             + coverageWarnings(metadata, context.policy()).stream()
                 .map(warning -> "\n" + warning)
-                .collect(java.util.stream.Collectors.joining())
+                .collect(Collectors.joining())
             + discovery
                 .otherTables()
                 .map(tables -> "\n" + OTHER_SCHEMAS_WARNING + tables)
@@ -111,12 +123,12 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    */
   public static List<String> coverageWarnings(
       List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
-    java.util.Set<String> discovered = new java.util.LinkedHashSet<>();
+    Set<String> discovered = new LinkedHashSet<>();
     metadata.forEach(table -> discovered.add(table.tableName()));
-    java.util.Set<String> declared = policy.tables().keySet();
+    Set<String> declared = policy.tables().keySet();
     List<String> notCloned = discovered.stream().filter(t -> !declared.contains(t)).toList();
     List<String> notFound = declared.stream().filter(t -> !discovered.contains(t)).toList();
-    List<String> warnings = new java.util.ArrayList<>();
+    List<String> warnings = new ArrayList<>();
     if (!notCloned.isEmpty()) {
       warnings.add(
           "Warning: not in the policy, so their rows will not be copied: "
@@ -138,8 +150,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
     return metadata.stream()
         .map(table -> {
-          java.util.Map<String, String> parents =
-              new java.util.LinkedHashMap<>(table.foreignKeys());
+          Map<String, String> parents = new LinkedHashMap<>(table.foreignKeys());
           policy
               .table(table.tableName())
               .ifPresent(tablePolicy ->
@@ -177,18 +188,15 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    * @return per-table auto-infer suggestions - always empty (see {@link #ATTR_INFER_SUGGESTIONS})
    * @throws IncognitoException.ConfigException if any table fails the check
    */
-  public java.util.Map<
-          String, java.util.List<org.identigon.incognito.api.AnonymisationReport.InferSuggestion>>
-      validate(List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
-    java.util.Map<
-            String, java.util.List<org.identigon.incognito.api.AnonymisationReport.InferSuggestion>>
-        suggestions = new java.util.HashMap<>();
+  public Map<String, List<AnonymisationReport.InferSuggestion>> validate(
+      List<SchemaInspector.TableMetadata> metadata, AnonymisationPolicy policy) {
+    Map<String, List<AnonymisationReport.InferSuggestion>> suggestions = new HashMap<>();
 
     // Accumulated across every table and every check, not thrown on the first hit, so one run
     // reports everything wrong at once instead of the author fixing issues one table (or one
     // column) at a time across repeated runs.
-    List<String> failures = new java.util.ArrayList<>();
-    java.util.Map<String, SchemaInspector.TableMetadata> metadataByName = new java.util.HashMap<>();
+    List<String> failures = new ArrayList<>();
+    Map<String, SchemaInspector.TableMetadata> metadataByName = new HashMap<>();
     for (SchemaInspector.TableMetadata table : metadata) {
       metadataByName.put(table.tableName(), table);
     }
@@ -220,21 +228,17 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       SchemaInspector.TableMetadata table,
       TablePolicy tablePolicy,
       AnonymisationPolicy policy,
-      java.util.Map<String, SchemaInspector.TableMetadata> metadataByName,
-      java.util.Map<
-              String,
-              java.util.List<org.identigon.incognito.api.AnonymisationReport.InferSuggestion>>
-          allSuggestions,
+      Map<String, SchemaInspector.TableMetadata> metadataByName,
+      Map<String, List<AnonymisationReport.InferSuggestion>> allSuggestions,
       List<String> failures) {
 
     // Always empty - see ATTR_INFER_SUGGESTIONS's Javadoc. Kept only because the map this feeds
     // still needs an (empty) entry per table.
-    java.util.List<org.identigon.incognito.api.AnonymisationReport.InferSuggestion>
-        tableSuggestions = java.util.List.of();
+    List<AnonymisationReport.InferSuggestion> tableSuggestions = List.of();
     // Collected across the WHOLE table rather than thrown on the first hit, so one run reports
     // every unclassified column at once instead of the user fixing them one at a time across
     // repeated runs.
-    java.util.List<String> unclassifiedMessages = new java.util.ArrayList<>();
+    List<String> unclassifiedMessages = new ArrayList<>();
 
     for (String column : table.columns()) {
       // Skip generated columns - they are excluded from INSERT and need no classification.
@@ -404,7 +408,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
         continue;
       }
       String parentColumn = fk.parentColumns().get(position);
-      if (isReplaced(policy, fk.parentTable(), parentColumn, new java.util.HashSet<>())) {
+      if (isReplaced(policy, fk.parentTable(), parentColumn, new HashSet<>())) {
         failures.add(
             "column '"
                 + column
@@ -434,7 +438,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    * values of the column it references, so that one decides.
    */
   private static boolean isReplaced(
-      AnonymisationPolicy policy, String table, String column, java.util.Set<String> visited) {
+      AnonymisationPolicy policy, String table, String column, Set<String> visited) {
     ColumnPolicy colPol = policy.table(table).flatMap(t -> t.column(column)).orElse(null);
     if (colPol == null || colPol.role() == null || !visited.add(table + '\0' + column)) {
       return false;
@@ -461,7 +465,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       SchemaInspector.TableMetadata table,
       String column,
       ColumnPolicy colPol,
-      java.util.Map<String, SchemaInspector.TableMetadata> metadataByName,
+      Map<String, SchemaInspector.TableMetadata> metadataByName,
       List<String> failures) {
 
     boolean composite =
@@ -631,19 +635,18 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    */
   private static void validateCoherenceWindows(
       SchemaInspector.TableMetadata table, TablePolicy tablePolicy, List<String> failures) {
-    java.util.Map<String, java.util.Map<String, Integer>> windows = new java.util.TreeMap<>();
+    Map<String, Map<String, Integer>> windows = new TreeMap<>();
     for (String column : table.columns()) {
       tablePolicy
           .column(column)
           .filter(SchemaDiscoveryStage::usesCoherenceGroup)
           .ifPresent(colPol ->
               windows
-                  .computeIfAbsent(
-                      colPol.coherenceGroup(), group -> new java.util.LinkedHashMap<>())
+                  .computeIfAbsent(colPol.coherenceGroup(), group -> new LinkedHashMap<>())
                   .put(column, QuasiIdTransformers.jitterWindow(colPol)));
     }
     windows.forEach((group, days) -> {
-      if (new java.util.HashSet<>(days.values()).size() > 1) {
+      if (new HashSet<>(days.values()).size() > 1) {
         failures.add(
             "table '"
                 + table.tableName()
@@ -652,7 +655,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
                 + "' ("
                 + days.entrySet().stream()
                     .map(e -> e.getKey() + ": " + e.getValue())
-                    .collect(java.util.stream.Collectors.joining(", "))
+                    .collect(Collectors.joining(", "))
                 + "), so the dates would not move together. Give every column in the group the same"
                 + " jitterDays.");
       }
@@ -718,8 +721,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    */
   static boolean isTemporalType(int sqlType) {
     return switch (sqlType) {
-      case java.sql.Types.DATE, java.sql.Types.TIMESTAMP, java.sql.Types.TIMESTAMP_WITH_TIMEZONE ->
-          true;
+      case Types.DATE, Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> true;
       default -> false;
     };
   }
@@ -731,12 +733,12 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    */
   private static boolean isCharacterType(int sqlType) {
     return switch (sqlType) {
-      case java.sql.Types.VARCHAR,
-          java.sql.Types.CHAR,
-          java.sql.Types.LONGVARCHAR,
-          java.sql.Types.NVARCHAR,
-          java.sql.Types.NCHAR,
-          java.sql.Types.LONGNVARCHAR ->
+      case Types.VARCHAR,
+          Types.CHAR,
+          Types.LONGVARCHAR,
+          Types.NVARCHAR,
+          Types.NCHAR,
+          Types.LONGNVARCHAR ->
           true;
       default -> false;
     };
@@ -744,21 +746,19 @@ public final class SchemaDiscoveryStage implements PipelineStage {
 
   /** The values a setting accepts, for a message that says what to write. */
   private static <E extends Enum<E>> String choices(E[] values) {
-    return java.util.Arrays.stream(values)
-        .map(E::name)
-        .collect(java.util.stream.Collectors.joining(", "));
+    return Arrays.stream(values).map(E::name).collect(Collectors.joining(", "));
   }
 
   private static String generatorChoices() {
-    return java.util.Arrays.stream(DirectIdStrategy.values())
+    return Arrays.stream(DirectIdStrategy.values())
         .map(DirectIdStrategy::policyName)
-        .collect(java.util.stream.Collectors.joining(", "));
+        .collect(Collectors.joining(", "));
   }
 
   /** The JDBC type name for a {@link java.sql.Types} code, for a readable fail-closed message. */
   private static String jdbcTypeName(int sqlType) {
     try {
-      return java.sql.JDBCType.valueOf(sqlType).getName();
+      return JDBCType.valueOf(sqlType).getName();
     } catch (IllegalArgumentException e) {
       return "type " + sqlType;
     }

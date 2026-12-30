@@ -4,7 +4,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -26,6 +25,9 @@ final class InheritedAttributeTransformers {
    * ancestor walking.
    */
   static final String LINK_PREFIX = "@fk:";
+
+  /** A source row, by its table and primary key. */
+  private record SourceRowId(String table, Object id) {}
 
   static ColumnTransformer buildInheritedTransformer(
       String columnName,
@@ -101,18 +103,18 @@ final class InheritedAttributeTransformers {
       return null;
     } // no PK to anchor the walk -> no ancestor
 
-    Deque<Object[]> frontier = new ArrayDeque<>();
-    frontier.add(new Object[] {startTable, startId});
-    Set<Object> visited = new HashSet<>();
+    Deque<SourceRowId> frontier = new ArrayDeque<>();
+    frontier.add(new SourceRowId(startTable, startId));
+    Set<SourceRowId> visited = new HashSet<>();
     Set<Object> ancestorIds = new LinkedHashSet<>();
 
     while (!frontier.isEmpty()) {
-      Object[] cur = frontier.poll();
-      String table = (String) cur[0];
-      Object id = cur[1];
-      if (!visited.add(List.of(table, id))) {
+      SourceRowId current = frontier.poll();
+      if (!visited.add(current)) {
         continue;
       } // cycle / diamond convergence guard
+      String table = current.table();
+      Object id = current.id();
 
       if (table.equals(targetTable)) {
         ancestorIds.add(id); // reached the declared ancestor - do not climb higher
@@ -125,7 +127,7 @@ final class InheritedAttributeTransformers {
       for (Map.Entry<String, String> fk : m.foreignKeys().entrySet()) {
         Optional<Object> parentId = ctx.cascadeStore().get(table, id, LINK_PREFIX + fk.getKey());
         if (parentId.isPresent()) {
-          frontier.add(new Object[] {fk.getValue(), parentId.get()});
+          frontier.add(new SourceRowId(fk.getValue(), parentId.get()));
         }
       }
     }

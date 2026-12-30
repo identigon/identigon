@@ -3,7 +3,13 @@ package org.identigon.incognito.core;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.identigon.incognito.api.IncognitoException;
+import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.engine.DialectHandler;
 import org.identigon.incognito.engine.SqlIdentifiers;
 
@@ -169,20 +175,19 @@ public final class BulkDatabaseLoadStage implements AutoCloseable {
    * @throws org.identigon.incognito.api.IncognitoException if an update fails
    */
   public static void resolveDeferredCyclicFKs(
-      org.identigon.incognito.api.PipelineContext context, List<DeferredUpdate> deferredUpdates)
-      throws org.identigon.incognito.api.IncognitoException {
+      PipelineContext context, List<DeferredUpdate> deferredUpdates) throws IncognitoException {
     if (deferredUpdates == null || deferredUpdates.isEmpty()) {
       return;
     }
 
     // LinkedHashMap: groups are visited in first-occurrence order, keeping behaviour as close as
     // reasonable to the original row-by-row order this replaces.
-    java.util.Map<UpdateShape, List<DeferredUpdate>> grouped = new java.util.LinkedHashMap<>();
+    Map<UpdateShape, List<DeferredUpdate>> grouped = new LinkedHashMap<>();
     for (DeferredUpdate update : deferredUpdates) {
       grouped
           .computeIfAbsent(
               new UpdateShape(update.tableName(), update.pkColumn(), update.fkColumn()),
-              k -> new java.util.ArrayList<>())
+              k -> new ArrayList<>())
           .add(update);
     }
 
@@ -202,10 +207,10 @@ public final class BulkDatabaseLoadStage implements AutoCloseable {
           int batched = 0;
           for (DeferredUpdate update : entry.getValue()) {
             // Get the final fabricated FK value
-            java.util.Optional<Object> mapped =
+            Optional<Object> mapped =
                 context.keyStore().get(update.referencedTable(), update.sourceFkValue());
             if (mapped.isEmpty()) {
-              throw new org.identigon.incognito.api.IncognitoException.ConstraintException(
+              throw new IncognitoException.ConstraintException(
                   "Deferred cyclic FK: no key translation for a value of FOREIGN_KEY column '"
                       + update.fkColumn()
                       + "' in table '"
@@ -229,8 +234,7 @@ public final class BulkDatabaseLoadStage implements AutoCloseable {
         }
       }
     } catch (SQLException e) {
-      throw new org.identigon.incognito.api.IncognitoException.SchemaException(
-          "Failed to resolve deferred cyclic FKs", e);
+      throw new IncognitoException.SchemaException("Failed to resolve deferred cyclic FKs", e);
     }
   }
 }

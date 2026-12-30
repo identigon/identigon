@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.identigon.incognito.TestDataSource;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.IncognitoPipeline;
@@ -31,7 +32,7 @@ class FailClosedAccumulatesAcrossTablesTest {
         Statement stmt = conn.createStatement()) {
       stmt.execute(ddl);
     }
-    return new SimpleDataSource(url, "sa", "");
+    return new TestDataSource(url, "sa", "");
   }
 
   @Test
@@ -125,48 +126,5 @@ class FailClosedAccumulatesAcrossTablesTest {
     assertTrue(
         ex.getMessage().contains("SENSITIVE") && ex.getMessage().contains("NOTES"),
         "names the SENSITIVE/NOTES issue in the SAME exception: " + ex.getMessage());
-  }
-
-  private record SimpleDataSource(String url, String user, String password) implements DataSource {
-    @Override
-    public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, user, password);
-    }
-
-    @Override
-    public Connection getConnection(String u, String p) throws SQLException {
-      return DriverManager.getConnection(url, u, p);
-    }
-
-    @Override
-    public java.io.PrintWriter getLogWriter() {
-      return null;
-    }
-
-    @Override
-    public void setLogWriter(java.io.PrintWriter out) {}
-
-    @Override
-    public int getLoginTimeout() {
-      return 0;
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) {}
-
-    @Override
-    public java.util.logging.Logger getParentLogger() {
-      return java.util.logging.Logger.getGlobal();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-      throw new SQLException("Not a wrapper");
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) {
-      return false;
-    }
   }
 }

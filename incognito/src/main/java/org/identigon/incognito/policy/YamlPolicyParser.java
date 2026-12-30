@@ -23,6 +23,7 @@ import org.identigon.incognito.api.RedactionStrategy;
 import org.identigon.incognito.api.SaltMode;
 import org.identigon.incognito.api.StructuralUniquenessMode;
 import org.identigon.incognito.api.SurrogateStrategy;
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
@@ -116,7 +117,7 @@ public class YamlPolicyParser {
   public AnonymisationPolicy parse(InputStream inputStream)
       throws IncognitoException.ConfigException {
     try {
-      Yaml yaml = new Yaml(new SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+      Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
       // Collected across the whole file before anything is thrown, matching SchemaDiscoveryStage's
       // "report every issue in one run" fail-closed convention (SPEC §7.2).
       Findings findings = new Findings(new ArrayList<>(), new TreeMap<>());

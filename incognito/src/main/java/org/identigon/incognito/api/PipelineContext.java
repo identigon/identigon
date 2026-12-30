@@ -2,6 +2,7 @@ package org.identigon.incognito.api;
 
 import java.util.Map;
 import javax.sql.DataSource;
+import org.identigon.alterego.AlterEgo;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 
 /** Shared runtime context accessible across all pipeline stages. */
@@ -39,7 +40,7 @@ public interface PipelineContext {
    *
    * @return the AlterEgo instance
    */
-  org.identigon.alterego.AlterEgo alterEgo();
+  AlterEgo alterEgo();
 
   /**
    * Returns the anonymisation policy governing the run.

@@ -80,7 +80,7 @@ Seed a small in-tenant tree/cycle so at least one composite FK is a forward refe
 as `PRIMARY_KEY` and `parent_tenant`/`parent_node` as `FOREIGN_KEY` to `node`. Assert: the run
 succeeds; row count preserved; no placeholder survives in either FK column; every non-null
 `(parent_tenant, parent_node)` resolves to a real `(tenant_id, node_id)` in the target. This test
-fails today (hits the line-468 guard) and passes once §3 is done.
+fails today (hits the composite branch's guard) and passes once §3 is done.
 
 ## 5. Definition of done
 
@@ -88,9 +88,10 @@ fails today (hits the line-468 guard) and passes once §3 is done.
 - New E2E passes; `CyclicFkE2ETest` (single-column self-ref) and `CompositeKeyE2ETest` (composite
   PK/FK, non-cyclic) still pass - the single-column cyclic path and the non-cyclic composite path
   must not regress.
-- The two fail-closed guards this replaces (the composite-FK-into-cyclic message at line ~468 and
-  the composite-PK row guard) are removed only for the now-supported case; genuinely unresolvable
-  cases (e.g. a missing key translation) still fail closed with a clear message.
+- The two fail-closed guards this replaces (the composite-FK-into-cyclic message in
+  `ForeignKeyTransformers` and the composite-PK row guard in `RowTransformer.deferUpdates`) are
+  removed only for the now-supported case; genuinely unresolvable cases (e.g. a missing key
+  translation) still fail closed with a clear message.
 - Delete this task file and its root `docs/plan/README.md` entry in the same commit, naming the
   covering test. If `docs/spec/incognito.md` §5.2 states the combination is unsupported, update it.
 

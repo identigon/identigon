@@ -171,7 +171,7 @@ class SchemaDiscoveryStageValidateTest {
                 t ->
                     t.column("ID", ColumnRole.PRIMARY_KEY, SurrogateStrategy.SEQUENTIAL_LONG)
                         .column(
-                            org.identigon.incognito.policy.ColumnPolicy.builder("CUSTOMER_ID")
+                            ColumnPolicy.builder("CUSTOMER_ID")
                                 .role(ColumnRole.FOREIGN_KEY)
                                 .references("CUSTOMERS", "ID")
                                 .build()))

@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.engine.DialectHandler;
 import org.identigon.incognito.engine.SchemaInspector;
@@ -96,9 +97,7 @@ public final class IncognitoCleanUpHandler {
       List<SchemaInspector.TableMetadata> metaList = (List<SchemaInspector.TableMetadata>) metaObj;
       metadataByName =
           metaList.stream()
-              .collect(
-                  java.util.stream.Collectors.toMap(
-                      SchemaInspector.TableMetadata::tableName, m -> m));
+              .collect(Collectors.toMap(SchemaInspector.TableMetadata::tableName, m -> m));
     }
 
     boolean emptied = true;

@@ -1,15 +1,25 @@
 package org.identigon.incognito.core;
 
+import java.nio.charset.StandardCharsets;
+import java.sql.JDBCType;
+import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.identigon.alterego.AlterEgo;
+import org.identigon.alterego.store.InMemoryMappingStore;
 import org.identigon.incognito.api.AnonymisationReport;
 import org.identigon.incognito.api.ColumnRole;
 import org.identigon.incognito.api.DirectIdStrategy;
 import org.identigon.incognito.api.PipelineContext;
 import org.identigon.incognito.api.PipelineStage;
+import org.identigon.incognito.api.SaltMode;
 import org.identigon.incognito.api.SurrogateStrategy;
 import org.identigon.incognito.engine.SchemaInspector;
 import org.identigon.incognito.engine.TableDependencyGraph;
@@ -71,14 +81,13 @@ public final class AnonymisationReportBuilder {
     Object rowsObj = context.attributes().get("incognito.metrics.rowsPerTable");
     Object verifiedTablesObj =
         context.attributes().get("incognito.verification.verifiedTables"); // Optional
-    java.util.Set<String> fictionalityVerifiedColumns =
-        (java.util.Set<String>)
+    Set<String> fictionalityVerifiedColumns =
+        (Set<String>)
             context
                 .attributes()
                 .getOrDefault(ATTR_FICTIONALITY_VERIFIED_COLUMNS, Collections.emptySet());
 
-    org.identigon.incognito.api.SaltMode saltMode =
-        (org.identigon.incognito.api.SaltMode) context.attributes().get(ATTR_SALT_MODE);
+    SaltMode saltMode = (SaltMode) context.attributes().get(ATTR_SALT_MODE);
     List<AnonymisationReport.SurvivalFinding> survivalFindings =
         (List<AnonymisationReport.SurvivalFinding>)
             context.attributes().getOrDefault(ATTR_SURVIVAL_FINDINGS, Collections.emptyList());
@@ -119,7 +128,7 @@ public final class AnonymisationReportBuilder {
     // illustrative per-column sample values (SPEC §7). It is unrelated to the run's real salt, so
     // the samples are synthetic and reproducible and correspond to no real subject. Effectively
     // final so the per-column lambda below can capture it; closed after the loop.
-    org.identigon.alterego.AlterEgo exampleAlterEgo = exampleAlterEgo();
+    AlterEgo exampleAlterEgo = exampleAlterEgo();
 
     for (String tableName : plan.sequentialTableOrder()) {
       SchemaInspector.TableMetadata tableMeta =
@@ -258,15 +267,15 @@ public final class AnonymisationReportBuilder {
    * linkage to any real or run data.
    */
   private static final byte[] EXAMPLE_SALT =
-      "incognito-illustrative-examples".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      "incognito-illustrative-examples".getBytes(StandardCharsets.UTF_8);
 
   /** Builds the throwaway AlterEgo used for illustrative sample values; the caller closes it. */
-  private static org.identigon.alterego.AlterEgo exampleAlterEgo() {
-    return org.identigon.alterego.AlterEgo.builder()
+  private static AlterEgo exampleAlterEgo() {
+    return AlterEgo.builder()
         .salt(EXAMPLE_SALT.clone())
-        .locale(java.util.Locale.UK)
+        .locale(Locale.UK)
         .rawMappingKeys(false)
-        .mappingStore(new org.identigon.alterego.store.InMemoryMappingStore())
+        .mappingStore(new InMemoryMappingStore())
         .build();
   }
 
@@ -279,11 +288,7 @@ public final class AnonymisationReportBuilder {
    * HTML-special character, so the emitter's {@code htmlEscape} leaves them intact.
    */
   private static String exampleCell(
-      org.identigon.alterego.AlterEgo ex,
-      ColumnPolicy colPol,
-      Integer sqlType,
-      String seed,
-      int i) {
+      AlterEgo ex, ColumnPolicy colPol, Integer sqlType, String seed, int i) {
     try {
       ColumnRole role = colPol.role();
       if (role == ColumnRole.PAYLOAD) {
@@ -314,10 +319,7 @@ public final class AnonymisationReportBuilder {
       }
       if (role == ColumnRole.PRIMARY_KEY) {
         if (colPol.surrogateStrategy() == SurrogateStrategy.UUID_V4) {
-          return java.util
-              .UUID
-              .nameUUIDFromBytes(seed.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-              .toString();
+          return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
         }
         if (colPol.surrogateStrategy() == SurrogateStrategy.PASSTHROUGH_SURROGATE) {
           return "‹kept›";
@@ -344,11 +346,7 @@ public final class AnonymisationReportBuilder {
    * date).
    */
   private static String quasiIdExample(
-      org.identigon.alterego.AlterEgo ex,
-      ColumnPolicy colPol,
-      Integer sqlType,
-      String seed,
-      int i) {
+      AlterEgo ex, ColumnPolicy colPol, Integer sqlType, String seed, int i) {
     if (colPol.directIdStrategy() != null) {
       return directIdExample(ex, colPol.directIdStrategy(), seed);
     }
@@ -362,8 +360,7 @@ public final class AnonymisationReportBuilder {
    * A sample value for a typed direct identifier; a null strategy is a generic shape-preserving
    * one.
    */
-  private static String directIdExample(
-      org.identigon.alterego.AlterEgo ex, DirectIdStrategy s, String seed) {
+  private static String directIdExample(AlterEgo ex, DirectIdStrategy s, String seed) {
     if (s == null) {
       return "Example-" + seed;
     }
@@ -393,18 +390,16 @@ public final class AnonymisationReportBuilder {
    */
   private static boolean isTemporalType(Integer sqlType) {
     return sqlType != null
-        && (sqlType == java.sql.Types.DATE
-            || sqlType == java.sql.Types.TIMESTAMP
-            || sqlType == java.sql.Types.TIMESTAMP_WITH_TIMEZONE);
+        && (sqlType == Types.DATE
+            || sqlType == Types.TIMESTAMP
+            || sqlType == Types.TIMESTAMP_WITH_TIMEZONE);
   }
 
   /**
    * A representative shifted date for a temporal QUASI_ID sample, varied by sample-row {@code i}.
    */
-  private static String shiftedDate(org.identigon.alterego.AlterEgo ex, int i) {
-    return ex.shiftDate(org.identigon.alterego.AlterEgo.DateField.MONTH)
-        .apply(java.time.LocalDate.of(1984, 1 + i, 15))
-        .toString();
+  private static String shiftedDate(AlterEgo ex, int i) {
+    return ex.shiftDate(AlterEgo.DateField.MONTH).apply(LocalDate.of(1984, 1 + i, 15)).toString();
   }
 
   /**
@@ -418,21 +413,21 @@ public final class AnonymisationReportBuilder {
       return null;
     }
     return switch (sqlType) {
-      case java.sql.Types.ARRAY,
-          java.sql.Types.OTHER,
-          java.sql.Types.STRUCT,
-          java.sql.Types.REF,
-          java.sql.Types.JAVA_OBJECT,
-          java.sql.Types.SQLXML,
-          java.sql.Types.DATALINK,
-          java.sql.Types.BLOB,
-          java.sql.Types.CLOB,
-          java.sql.Types.NCLOB,
-          java.sql.Types.BINARY,
-          java.sql.Types.VARBINARY,
-          java.sql.Types.LONGVARBINARY -> {
+      case Types.ARRAY,
+          Types.OTHER,
+          Types.STRUCT,
+          Types.REF,
+          Types.JAVA_OBJECT,
+          Types.SQLXML,
+          Types.DATALINK,
+          Types.BLOB,
+          Types.CLOB,
+          Types.NCLOB,
+          Types.BINARY,
+          Types.VARBINARY,
+          Types.LONGVARBINARY -> {
         try {
-          yield java.sql.JDBCType.valueOf(sqlType).getName();
+          yield JDBCType.valueOf(sqlType).getName();
         } catch (IllegalArgumentException e) {
           yield "TYPE_" + sqlType;
         }

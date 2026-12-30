@@ -1,6 +1,14 @@
 package org.identigon.incognito.engine;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 import org.identigon.incognito.api.IncognitoException;
 
 /**
@@ -33,11 +41,11 @@ public class TableDependencyGraph {
       List<SchemaInspector.TableMetadata> metadata) throws IncognitoException.SchemaException {
 
     // Build graph where edges are B -> A (if A has an FK referencing B, B must be loaded before A).
-    java.util.Map<String, java.util.List<String>> adj = new java.util.HashMap<>();
+    Map<String, List<String>> adj = new HashMap<>();
     for (SchemaInspector.TableMetadata tm : metadata) {
-      adj.putIfAbsent(tm.tableName(), new java.util.ArrayList<>());
+      adj.putIfAbsent(tm.tableName(), new ArrayList<>());
       for (String parent : tm.foreignKeys().values()) {
-        adj.putIfAbsent(parent, new java.util.ArrayList<>());
+        adj.putIfAbsent(parent, new ArrayList<>());
       }
     }
 
@@ -49,18 +57,18 @@ public class TableDependencyGraph {
     }
 
     // Run Tarjan's SCC
-    Tarjan scc = new Tarjan(new java.util.ArrayList<>(adj.keySet()), adj);
+    Tarjan scc = new Tarjan(new ArrayList<>(adj.keySet()), adj);
     List<List<String>> components = scc.findSCCs();
 
     // Condense the graph
-    java.util.Map<Integer, java.util.List<Integer>> condensedAdj = new java.util.HashMap<>();
-    java.util.Map<Integer, Integer> inDegree = new java.util.HashMap<>();
+    Map<Integer, List<Integer>> condensedAdj = new HashMap<>();
+    Map<Integer, Integer> inDegree = new HashMap<>();
     for (int i = 0; i < components.size(); i++) {
-      condensedAdj.put(i, new java.util.ArrayList<>());
+      condensedAdj.put(i, new ArrayList<>());
       inDegree.put(i, 0);
     }
 
-    java.util.Map<String, Integer> tableToComp = new java.util.HashMap<>();
+    Map<String, Integer> tableToComp = new HashMap<>();
     for (int i = 0; i < components.size(); i++) {
       for (String t : components.get(i)) {
         tableToComp.put(t, i);
@@ -79,18 +87,18 @@ public class TableDependencyGraph {
     }
 
     // Kahn's on condensed graph
-    java.util.Queue<Integer> queue = new java.util.LinkedList<>();
-    for (java.util.Map.Entry<Integer, Integer> entry : inDegree.entrySet()) {
+    Queue<Integer> queue = new LinkedList<>();
+    for (Map.Entry<Integer, Integer> entry : inDegree.entrySet()) {
       if (entry.getValue() == 0) {
         queue.add(entry.getKey());
       }
     }
 
-    List<String> sequentialTableOrder = new java.util.ArrayList<>();
-    List<String> cyclicTables = new java.util.ArrayList<>();
+    List<String> sequentialTableOrder = new ArrayList<>();
+    List<String> cyclicTables = new ArrayList<>();
 
     // Identify self-loops
-    java.util.Set<String> hasSelfLoop = new java.util.HashSet<>();
+    Set<String> hasSelfLoop = new HashSet<>();
     for (SchemaInspector.TableMetadata tm : metadata) {
       for (String parent : tm.foreignKeys().values()) {
         if (parent.equals(tm.tableName())) {
@@ -129,15 +137,15 @@ public class TableDependencyGraph {
 
   private static class Tarjan {
     private int index = 0;
-    private final java.util.Map<String, Integer> indices = new java.util.HashMap<>();
-    private final java.util.Map<String, Integer> lowlinks = new java.util.HashMap<>();
-    private final java.util.List<String> stack = new java.util.ArrayList<>();
-    private final java.util.Set<String> onStack = new java.util.HashSet<>();
-    private final List<List<String>> sccs = new java.util.ArrayList<>();
+    private final Map<String, Integer> indices = new HashMap<>();
+    private final Map<String, Integer> lowlinks = new HashMap<>();
+    private final List<String> stack = new ArrayList<>();
+    private final Set<String> onStack = new HashSet<>();
+    private final List<List<String>> sccs = new ArrayList<>();
     private final List<String> nodes;
-    private final java.util.Map<String, java.util.List<String>> adj;
+    private final Map<String, List<String>> adj;
 
-    Tarjan(List<String> nodes, java.util.Map<String, java.util.List<String>> adj) {
+    Tarjan(List<String> nodes, Map<String, List<String>> adj) {
       this.nodes = nodes;
       this.adj = adj;
     }
@@ -158,7 +166,7 @@ public class TableDependencyGraph {
       stack.add(v);
       onStack.add(v);
 
-      for (String w : adj.getOrDefault(v, java.util.Collections.emptyList())) {
+      for (String w : adj.getOrDefault(v, Collections.emptyList())) {
         if (!indices.containsKey(w)) {
           strongconnect(w);
           lowlinks.put(v, Math.min(lowlinks.get(v), lowlinks.get(w)));
@@ -168,7 +176,7 @@ public class TableDependencyGraph {
       }
 
       if (lowlinks.get(v).equals(indices.get(v))) {
-        List<String> scc = new java.util.ArrayList<>();
+        List<String> scc = new ArrayList<>();
         String w;
         do {
           w = stack.removeLast();

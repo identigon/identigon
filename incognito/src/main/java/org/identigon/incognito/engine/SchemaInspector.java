@@ -1,12 +1,18 @@
 package org.identigon.incognito.engine;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.identigon.incognito.api.IncognitoException;
@@ -199,6 +205,14 @@ public class SchemaInspector {
     }
   }
 
+  /** One column of a foreign key, as {@code getImportedKeys} reports it. */
+  private record ImportedKeyColumn(
+      short position,
+      String childColumn,
+      String parentSchema,
+      String parentTable,
+      String parentColumn) {}
+
   /**
    * Inspects the connection's current schema via JDBC DatabaseMetaData. Filters out VIEW and
    * MATERIALIZED VIEW objects, keeping physical TABLE objects only.
@@ -223,8 +237,8 @@ public class SchemaInspector {
    */
   public static void requireSchema(Connection connection, String schema, String database)
       throws SQLException {
-    List<String> existing = new java.util.ArrayList<>();
-    try (java.sql.ResultSet rs = connection.getMetaData().getSchemas()) {
+    List<String> existing = new ArrayList<>();
+    try (ResultSet rs = connection.getMetaData().getSchemas()) {
       while (rs.next()) {
         existing.add(rs.getString("TABLE_SCHEM"));
       }
@@ -276,52 +290,51 @@ public class SchemaInspector {
    */
   public Discovery discover(Connection connection, String requestedSchema)
       throws IncognitoException.SchemaException {
-    List<TableMetadata> tables = new java.util.ArrayList<>();
-    Map<String, List<String>> tablesInOtherSchemas = new java.util.TreeMap<>();
+    List<TableMetadata> tables = new ArrayList<>();
+    Map<String, List<String>> tablesInOtherSchemas = new TreeMap<>();
     String schema;
     try {
-      java.sql.DatabaseMetaData meta = connection.getMetaData();
+      DatabaseMetaData meta = connection.getMetaData();
       String catalog = connection.getCatalog();
       if (requestedSchema != null) {
         requireSchema(connection, requestedSchema, "source");
       }
       schema = requestedSchema != null ? requestedSchema : connection.getSchema();
 
-      try (java.sql.ResultSet tablesRs =
-          meta.getTables(catalog, null, "%", new String[] {"TABLE"})) {
+      try (ResultSet tablesRs = meta.getTables(catalog, null, "%", new String[] {"TABLE"})) {
         while (tablesRs.next()) {
           String tableName = tablesRs.getString("TABLE_NAME");
           String tableSchema = tablesRs.getString("TABLE_SCHEM");
           if (!Objects.equals(schema, tableSchema)) {
             if (tableSchema != null && !isSystemSchema(tableSchema)) {
               tablesInOtherSchemas
-                  .computeIfAbsent(tableSchema, k -> new java.util.ArrayList<>())
+                  .computeIfAbsent(tableSchema, k -> new ArrayList<>())
                   .add(tableName);
             }
             continue;
           }
 
-          List<String> columns = new java.util.ArrayList<>();
-          List<String> generatedColumns = new java.util.ArrayList<>();
-          List<String> identityColumns = new java.util.ArrayList<>();
-          List<String> primaryKeyColumns = new java.util.ArrayList<>();
+          List<String> columns = new ArrayList<>();
+          List<String> generatedColumns = new ArrayList<>();
+          List<String> identityColumns = new ArrayList<>();
+          List<String> primaryKeyColumns = new ArrayList<>();
           // LinkedHashMap: deterministic FK iteration order (getImportedKeys order) is
           // required for reproducible mode (SPEC §5.2) - coherent-jitter parent selection
           // and root-ancestor walking must not depend on hash-bucket ordering.
-          Map<String, String> foreignKeys = new java.util.LinkedHashMap<>();
-          List<String> uniqueCandidateKeys = new java.util.ArrayList<>();
-          Map<String, Integer> columnTypes = new java.util.LinkedHashMap<>();
-          List<String> notNullColumns = new java.util.ArrayList<>();
+          Map<String, String> foreignKeys = new LinkedHashMap<>();
+          List<String> uniqueCandidateKeys = new ArrayList<>();
+          Map<String, Integer> columnTypes = new LinkedHashMap<>();
+          List<String> notNullColumns = new ArrayList<>();
 
-          try (java.sql.ResultSet pksRs = meta.getPrimaryKeys(catalog, schema, tableName)) {
-            Map<Short, String> pkMap = new java.util.TreeMap<>();
+          try (ResultSet pksRs = meta.getPrimaryKeys(catalog, schema, tableName)) {
+            Map<Short, String> pkMap = new TreeMap<>();
             while (pksRs.next()) {
               pkMap.put(pksRs.getShort("KEY_SEQ"), pksRs.getString("COLUMN_NAME"));
             }
             primaryKeyColumns.addAll(pkMap.values());
           }
 
-          try (java.sql.ResultSet colsRs = meta.getColumns(catalog, schema, tableName, "%")) {
+          try (ResultSet colsRs = meta.getColumns(catalog, schema, tableName, "%")) {
             while (colsRs.next()) {
               // getColumns takes patterns, in which the "_" of "user_role" matches any character.
               if (!tableName.equals(colsRs.getString("TABLE_NAME"))
@@ -331,7 +344,7 @@ public class SchemaInspector {
               String colName = colsRs.getString("COLUMN_NAME");
               columns.add(colName);
               columnTypes.put(colName, colsRs.getInt("DATA_TYPE"));
-              if (colsRs.getInt("NULLABLE") == java.sql.DatabaseMetaData.columnNoNulls) {
+              if (colsRs.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls) {
                 notNullColumns.add(colName);
               }
 
@@ -352,8 +365,8 @@ public class SchemaInspector {
 
           // Group FK columns by constraint name (ordered by KEY_SEQ) so composite FKs are
           // reconstructed as one constraint (SPEC §5.2), while keeping the per-column map.
-          Map<String, java.util.List<Object[]>> fkGroups = new java.util.LinkedHashMap<>();
-          try (java.sql.ResultSet fksRs = meta.getImportedKeys(catalog, schema, tableName)) {
+          Map<String, List<ImportedKeyColumn>> fkGroups = new LinkedHashMap<>();
+          try (ResultSet fksRs = meta.getImportedKeys(catalog, schema, tableName)) {
             while (fksRs.next()) {
               String fkColumnName = fksRs.getString("FKCOLUMN_NAME");
               String pkTableName = fksRs.getString("PKTABLE_NAME");
@@ -369,22 +382,21 @@ public class SchemaInspector {
                       ? fkName
                       : (pkTableName + "\0" + fkColumnName);
               fkGroups
-                  .computeIfAbsent(groupKey, k -> new java.util.ArrayList<>())
+                  .computeIfAbsent(groupKey, k -> new ArrayList<>())
                   .add(
-                      new Object[] {
-                        keySeq, fkColumnName, pkTableName, pkColumnName, pkTableSchema
-                      });
+                      new ImportedKeyColumn(
+                          keySeq, fkColumnName, pkTableSchema, pkTableName, pkColumnName));
             }
           }
-          List<ForeignKeyConstraint> foreignKeyConstraints = new java.util.ArrayList<>();
-          List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas = new java.util.ArrayList<>();
-          for (java.util.List<Object[]> grp : fkGroups.values()) {
-            grp.sort(java.util.Comparator.comparingInt(a -> (Short) a[0]));
-            String parentTable = (String) grp.get(0)[2];
-            List<String> childCols = grp.stream().map(a -> (String) a[1]).toList();
-            List<String> parentCols = grp.stream().map(a -> (String) a[3]).toList();
+          List<ForeignKeyConstraint> foreignKeyConstraints = new ArrayList<>();
+          List<ForeignKeyToOtherSchema> foreignKeysToOtherSchemas = new ArrayList<>();
+          for (List<ImportedKeyColumn> grp : fkGroups.values()) {
+            grp.sort(Comparator.comparingInt(ImportedKeyColumn::position));
+            String parentTable = grp.get(0).parentTable();
+            List<String> childCols = grp.stream().map(ImportedKeyColumn::childColumn).toList();
+            List<String> parentCols = grp.stream().map(ImportedKeyColumn::parentColumn).toList();
             ForeignKeyConstraint fk = new ForeignKeyConstraint(parentTable, childCols, parentCols);
-            String parentSchema = (String) grp.get(0)[4];
+            String parentSchema = grp.get(0).parentSchema();
             if (Objects.equals(schema, parentSchema)) {
               foreignKeyConstraints.add(fk);
             } else {
@@ -397,18 +409,15 @@ public class SchemaInspector {
           // column that merely participates in a multi-column composite unique index
           // (e.g. UNIQUE(tenant_id, email)) is not independently unique and must not be
           // recorded as if it were.
-          Map<String, List<String>> uniqueIndexColumns = new java.util.LinkedHashMap<>();
-          try (java.sql.ResultSet idxRs =
-              meta.getIndexInfo(catalog, schema, tableName, true, false)) {
+          Map<String, List<String>> uniqueIndexColumns = new LinkedHashMap<>();
+          try (ResultSet idxRs = meta.getIndexInfo(catalog, schema, tableName, true, false)) {
             while (idxRs.next()) {
               String indexName = idxRs.getString("INDEX_NAME");
               String colName = idxRs.getString("COLUMN_NAME");
               if (indexName == null || colName == null) {
                 continue;
               }
-              uniqueIndexColumns
-                  .computeIfAbsent(indexName, k -> new java.util.ArrayList<>())
-                  .add(colName);
+              uniqueIndexColumns.computeIfAbsent(indexName, k -> new ArrayList<>()).add(colName);
             }
           }
           for (List<String> indexCols : uniqueIndexColumns.values()) {

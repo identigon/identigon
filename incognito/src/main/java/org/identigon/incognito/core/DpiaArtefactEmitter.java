@@ -8,6 +8,7 @@ import java.util.Locale;
 import org.identigon.incognito.api.AnonymisationReport;
 import org.identigon.incognito.api.IncognitoException;
 import org.identigon.incognito.api.PipelineStage;
+import org.identigon.incognito.api.SaltMode;
 
 /**
  * Serialises the {@link AnonymisationReport} to a DPIA artefact. Three formats are offered (SPEC §7
@@ -383,7 +384,7 @@ public final class DpiaArtefactEmitter {
    * the DPIA reader who should not have to know the API to understand the run's re-identification
    * posture. Contains no markup, so it is safe in both HTML and Markdown output.
    */
-  private static String saltModeNote(org.identigon.incognito.api.SaltMode mode) {
+  private static String saltModeNote(SaltMode mode) {
     if (mode == null) {
       return "salt mode not recorded";
     }

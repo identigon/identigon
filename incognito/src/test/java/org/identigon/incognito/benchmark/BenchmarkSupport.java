@@ -7,11 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import javax.sql.DataSource;
+import org.identigon.incognito.TestDataSource;
 import org.identigon.incognito.api.AnonymisationReport;
 import org.identigon.incognito.core.DpiaArtefactEmitter;
 import org.identigon.incognito.policy.AnonymisationPolicy;
@@ -86,7 +86,7 @@ final class BenchmarkSupport {
    * @return a {@link DataSource} that opens a fresh connection per call
    */
   static DataSource dataSource(String url, String user, String password) {
-    return new SimpleDataSource(url, user, password);
+    return new TestDataSource(url, user, password);
   }
 
   /**
@@ -164,48 +164,5 @@ final class BenchmarkSupport {
     // A run through the builder must disclose how it was keyed (SPEC §5.1) - proves the
     // salt-mode attribute is wired from the builder through to the report end-to-end.
     assertNotNull(report.saltMode(), "DPIA report must disclose the salt mode");
-  }
-
-  private record SimpleDataSource(String url, String user, String password) implements DataSource {
-    @Override
-    public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, user, password);
-    }
-
-    @Override
-    public Connection getConnection(String u, String p) throws SQLException {
-      return DriverManager.getConnection(url, u, p);
-    }
-
-    @Override
-    public java.io.PrintWriter getLogWriter() {
-      return null;
-    }
-
-    @Override
-    public void setLogWriter(java.io.PrintWriter out) {}
-
-    @Override
-    public int getLoginTimeout() {
-      return 0;
-    }
-
-    @Override
-    public void setLoginTimeout(int seconds) {}
-
-    @Override
-    public java.util.logging.Logger getParentLogger() {
-      return java.util.logging.Logger.getGlobal();
-    }
-
-    @Override
-    public <T> T unwrap(Class<T> iface) throws SQLException {
-      throw new SQLException("Not a wrapper");
-    }
-
-    @Override
-    public boolean isWrapperFor(Class<?> iface) {
-      return false;
-    }
   }
 }

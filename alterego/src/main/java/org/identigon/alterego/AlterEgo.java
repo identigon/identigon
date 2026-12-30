@@ -1,5 +1,6 @@
 package org.identigon.alterego;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -7,21 +8,29 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import org.identigon.alterego.pattern.PatternStrategy;
 import org.identigon.alterego.store.MappingStore;
 import org.identigon.alterego.strategy.CityStrategy;
+import org.identigon.alterego.strategy.CreditCardNumberStrategy;
 import org.identigon.alterego.strategy.DateJitterStrategy;
 import org.identigon.alterego.strategy.DateTimeJitterStrategy;
 import org.identigon.alterego.strategy.DictionaryLoader;
 import org.identigon.alterego.strategy.DomainNameStrategy;
+import org.identigon.alterego.strategy.DrivingLicenceNumberStrategy;
 import org.identigon.alterego.strategy.EmailAddressStrategy;
 import org.identigon.alterego.strategy.FullNameStrategy;
 import org.identigon.alterego.strategy.InstantJitterStrategy;
 import org.identigon.alterego.strategy.NameDictionaryStrategy;
+import org.identigon.alterego.strategy.NationalInsuranceNumberStrategy;
+import org.identigon.alterego.strategy.NhsNumberStrategy;
 import org.identigon.alterego.strategy.OrganisationNameStrategy;
+import org.identigon.alterego.strategy.PassportNumberStrategy;
 import org.identigon.alterego.strategy.PhoneNumberStrategy;
 import org.identigon.alterego.strategy.PostcodeStrategy;
 import org.identigon.alterego.strategy.StreetAddressStrategy;
@@ -32,6 +41,8 @@ import org.identigon.alterego.strategy.UrlStrategy;
  * and an optional mapping store, and hands out {@link Transformation}s and {@link RecordScope}s
  * that share that configuration. Immutable and thread-safe once built.
  */
+// This factory makes every built-in strategy, so it imports each of them.
+@SuppressWarnings("PMD.ExcessiveImports")
 public final class AlterEgo implements AutoCloseable {
 
   /** The minimum length, in bytes, {@link Builder#salt(byte[])} requires. */
@@ -187,16 +198,16 @@ public final class AlterEgo implements AutoCloseable {
       return (Transformation<T>) constant(LocalDate.of(1970, 1, 1));
     } else if (type == LocalDateTime.class) {
       return (Transformation<T>) constant(LocalDateTime.of(1970, 1, 1, 0, 0));
-    } else if (type == java.time.Instant.class) {
-      return (Transformation<T>) constant(java.time.Instant.EPOCH);
-    } else if (type == java.time.LocalTime.class) {
-      return (Transformation<T>) constant(java.time.LocalTime.MIDNIGHT);
-    } else if (type == java.time.YearMonth.class) {
-      return (Transformation<T>) constant(java.time.YearMonth.of(1970, 1));
-    } else if (type == java.math.BigDecimal.class) {
-      return (Transformation<T>) constant(java.math.BigDecimal.ZERO);
-    } else if (type == java.util.UUID.class) {
-      return (Transformation<T>) constant(new java.util.UUID(0L, 0L));
+    } else if (type == Instant.class) {
+      return (Transformation<T>) constant(Instant.EPOCH);
+    } else if (type == LocalTime.class) {
+      return (Transformation<T>) constant(LocalTime.MIDNIGHT);
+    } else if (type == YearMonth.class) {
+      return (Transformation<T>) constant(YearMonth.of(1970, 1));
+    } else if (type == BigDecimal.class) {
+      return (Transformation<T>) constant(BigDecimal.ZERO);
+    } else if (type == UUID.class) {
+      return (Transformation<T>) constant(new UUID(0L, 0L));
     }
     throw new AlterEgoConfigException(
         "Cannot provide a default redacted constant for type: "
@@ -474,7 +485,7 @@ public final class AlterEgo implements AutoCloseable {
    */
   public Transformation<String> nhsNumber() {
     requireGB("nhsNumber");
-    return bind("alterego:nhs-number", org.identigon.alterego.strategy.NhsNumberStrategy.INSTANCE);
+    return bind("alterego:nhs-number", NhsNumberStrategy.INSTANCE);
   }
 
   /**
@@ -487,9 +498,7 @@ public final class AlterEgo implements AutoCloseable {
    */
   public Transformation<String> nationalInsuranceNumber() {
     requireGB("nationalInsuranceNumber");
-    return bind(
-        "alterego:national-insurance-number",
-        org.identigon.alterego.strategy.NationalInsuranceNumberStrategy.INSTANCE);
+    return bind("alterego:national-insurance-number", NationalInsuranceNumberStrategy.INSTANCE);
   }
 
   /**
@@ -503,9 +512,7 @@ public final class AlterEgo implements AutoCloseable {
    */
   public Transformation<String> drivingLicenceNumber() {
     requireGB("drivingLicenceNumber");
-    return bind(
-        "alterego:driving-licence-number",
-        org.identigon.alterego.strategy.DrivingLicenceNumberStrategy.INSTANCE);
+    return bind("alterego:driving-licence-number", DrivingLicenceNumberStrategy.INSTANCE);
   }
 
   /**
@@ -519,9 +526,7 @@ public final class AlterEgo implements AutoCloseable {
    */
   public Transformation<String> passportNumber() {
     requireGB("passportNumber");
-    return bind(
-        "alterego:passport-number",
-        org.identigon.alterego.strategy.PassportNumberStrategy.INSTANCE);
+    return bind("alterego:passport-number", PassportNumberStrategy.INSTANCE);
   }
 
   /**
@@ -534,9 +539,7 @@ public final class AlterEgo implements AutoCloseable {
    * @return a {@link Transformation} over credit card numbers
    */
   public Transformation<String> creditCardNumber() {
-    return bind(
-        "alterego:credit-card-number",
-        org.identigon.alterego.strategy.CreditCardNumberStrategy.INSTANCE);
+    return bind("alterego:credit-card-number", CreditCardNumberStrategy.INSTANCE);
   }
 
   private void requireGB(String methodName) {
@@ -930,7 +933,7 @@ public final class AlterEgo implements AutoCloseable {
   @Override
   public void close() {
     closed = true;
-    java.util.Arrays.fill(salt, (byte) 0);
+    Arrays.fill(salt, (byte) 0);
   }
 
   private void checkNotClosed() {

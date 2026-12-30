@@ -62,7 +62,7 @@ class ObservabilityTest {
     public void setLoginTimeout(int seconds) {}
 
     @Override
-    public java.util.logging.Logger getParentLogger() {
+    public Logger getParentLogger() {
       return Logger.getGlobal();
     }
 

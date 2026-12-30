@@ -1,6 +1,7 @@
 package org.identigon.incognito.core;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.identigon.alterego.AlterEgo;
@@ -43,7 +44,7 @@ public final class DefaultIncognitoPipeline implements IncognitoPipeline {
   public PipelineResult execute() throws IncognitoException {
     long startNanos = System.nanoTime();
     try {
-      java.util.List<PipelineStage.StageResult> stageResults = new java.util.ArrayList<>();
+      List<PipelineStage.StageResult> stageResults = new ArrayList<>();
       for (PipelineStage stage : stages) {
         stageResults.add(stage.process(context));
       }
@@ -70,7 +71,7 @@ public final class DefaultIncognitoPipeline implements IncognitoPipeline {
           rowsLoaded,
           tablesProcessed,
           Duration.ofNanos(System.nanoTime() - startNanos),
-          org.identigon.incognito.core.AnonymisationReportBuilder.build(context, stageResults));
+          AnonymisationReportBuilder.build(context, stageResults));
     } catch (IncognitoException e) {
       throw IncognitoCleanUpHandler.compensate(context).map(note -> withNote(e, note)).orElse(e);
     } catch (Exception e) {

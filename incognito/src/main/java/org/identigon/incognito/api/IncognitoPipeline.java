@@ -1,6 +1,8 @@
 package org.identigon.incognito.api;
 
+import java.util.Locale;
 import javax.sql.DataSource;
+import org.identigon.alterego.AlterEgo;
 import org.identigon.incognito.policy.AnonymisationPolicy;
 
 /** Entry point for executing a relational database anonymisation pipeline. */
@@ -16,7 +18,7 @@ public interface IncognitoPipeline {
    * so a caller can validate a salt before {@link Builder#build()} without depending on {@code
    * alterego} directly.
    */
-  int MIN_SALT_BYTES = org.identigon.alterego.AlterEgo.MIN_SALT_BYTES;
+  int MIN_SALT_BYTES = AlterEgo.MIN_SALT_BYTES;
 
   /**
    * Starts building a pipeline. {@code IncognitoPipelineBuilder} is package-private in this (api)
@@ -66,7 +68,7 @@ public interface IncognitoPipeline {
      * @param locale the generator locale
      * @return this builder
      */
-    Builder locale(java.util.Locale locale);
+    Builder locale(Locale locale);
 
     /**
      * Supplies a custom key-translation store (v1.0 ships an in-memory store). A store supplied
