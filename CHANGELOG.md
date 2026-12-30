@@ -23,6 +23,12 @@ restating them here too would be the same fact in two places.
 
 ## [Unreleased]
 
+### Added
+
+- **incognito:** Tests in which each fictionality check, the source-value survival check and the
+  volume check find a fault, and tests of how a row's nulls, linked timestamps and keys of several
+  columns are transformed.
+
 ## [3.7.0] - 2026-12-29
 
 ### Added

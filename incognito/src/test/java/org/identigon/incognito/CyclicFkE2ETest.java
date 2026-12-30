@@ -56,6 +56,10 @@ class CyclicFkE2ETest {
           name      VARCHAR(100) NOT NULL,
           buddy_id  BIGINT REFERENCES employee(id)
       );
+      CREATE TABLE badge (
+          code    VARCHAR(36) PRIMARY KEY,
+          pair    VARCHAR(36) NOT NULL REFERENCES badge(code) DEFERRABLE
+      );
       """;
 
   @BeforeAll
@@ -91,6 +95,7 @@ class CyclicFkE2ETest {
           stmt.execute("UPDATE employee SET buddy_id = 4 WHERE id = 3"); // 3 -> 4
           stmt.execute("UPDATE employee SET buddy_id = 3 WHERE id = 4"); // 4 -> 3  (cycle)
           // id 5: no buddy (null)
+          stmt.execute("INSERT INTO badge VALUES ('left', 'right'), ('right', 'left')");
         }
       }
 
@@ -189,6 +194,48 @@ class CyclicFkE2ETest {
                   + "AND NOT EXISTS (SELECT 1 FROM employee b WHERE b.id = e.buddy_id AND "
                   + "b.buddy_id = e.id)"),
           "mutual buddy pairs must survive remapping (a->b implies b->a)");
+    }
+  }
+
+  /** The placeholder for a text key is itself text, in a column that does not allow nulls. */
+  @Test
+  void cycleOfTextKeysResolves() throws Exception {
+    Assumptions.assumeTrue(sourceDs != null, "Docker/PostgreSQL not available");
+
+    PipelineResult result =
+        IncognitoPipeline.builder()
+            .source(sourceDs)
+            .target(targetDs)
+            .ephemeralSalt()
+            .policy(
+                AnonymisationPolicy.builder()
+                    .table(
+                        "badge",
+                        t ->
+                            t.column(
+                                    "code",
+                                    ColumnRole.PRIMARY_KEY,
+                                    SurrogateStrategy.PASSTHROUGH_SURROGATE)
+                                .column(
+                                    ColumnPolicy.builder("pair")
+                                        .role(ColumnRole.FOREIGN_KEY)
+                                        .references("badge", "code")
+                                        .build()))
+                    .build())
+            .stage(new SchemaDiscoveryStage())
+            .stage(new TableTransformLoadStage())
+            .stage(new VerificationStage())
+            .build()
+            .execute();
+    assertTrue(result.success(), "pipeline should succeed");
+
+    try (Connection conn = targetDs.getConnection()) {
+      assertEquals(
+          2,
+          scalar(
+              conn,
+              "SELECT COUNT(*) FROM badge WHERE (code, pair) IN"
+                  + " (('left', 'right'), ('right', 'left'))"));
     }
   }
 

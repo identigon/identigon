@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** not started. Checked against the code of v3.7.0. Next: step 1.
+**Status:** step 1 is done. Checked against the code of v3.7.0. Next: step 2.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -29,16 +29,12 @@ what a run does, writes and reports stays the same.
 
 Each step is a commit that passes the full build with Docker running.
 
-1. **Test the failures that no test reaches**
+1. **Test the failures that no test reached** (done)
 
-   The coverage report shows that no test makes any of the nine fictionality checks fail, or
-   triggers the hard survival failure. The query for `ALTEREGO_DOMAIN` never runs at all. The
-   end-to-end tests would therefore pass if the split broke these checks. For each of the nine, load
-   a target with one real-looking value, one valid value and one null, and assert the whole message
-   and the table and column flags in the report. Do the same for the survival failure and for the
-   volume warning of a `JITTER_WITHIN_MONTH` or `JITTER_WITHIN_YEAR` column. Also cover the untested
-   branches that steps 4 to 6 move, such as a foreign key of several columns whose parent row was
-   not loaded, one with a null in it, and linked dates in a timestamp column.
+   `VerificationFailuresE2ETest` makes each check find a fault and asserts the whole message.
+   `RowTransformationTest` and `CyclicFkE2ETest` cover the row-level branches that steps 4 to 6
+   move. Not covered: the sequence fallback for a numeric `UNIQUE_CANDIDATE_KEY`, which depends on
+   the salt, and the failures of the database itself.
 
 2. **Replace the nine fictionality methods with one**
 
@@ -79,7 +75,7 @@ Each step is a commit that passes the full build with Docker running.
 
    Use a record for the `Object[]` tuples in `SchemaInspector` and in `resolveInheritedValue`.
    Import the types that incognito's main code names in full. Replace the `SimpleDataSource` records
-   in 38 test classes with one shared helper.
+   in 38 test classes with `TestDataSource`.
 
 ## A second database engine
 
