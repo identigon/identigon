@@ -866,6 +866,11 @@ role, §4.1) before raising anything, so one run reports every problem across th
 once - not one table, or one column, per run. A jitter strategy on any other type is rejected
 because only a temporal value can be shifted: anything else would reach the target unchanged.
 
+**A date of an unknown Java type.** The database driver chooses the Java type of a date, which is
+only known once rows are read. If it is not one that Incognito can shift (`LocalDate`,
+`LocalDateTime`, `OffsetDateTime`, `Instant`, `java.sql.Date` or `java.sql.Timestamp`), the run
+fails with `ConstraintException`, naming the column and the type.
+
 **Redaction and `NOT NULL`.** `CLEAR` writes null, and so do `CONSTANT` and `MASK` for a type that
 has no placeholder, such as `BYTEA` or `UUID`. On a column the source declares `NOT NULL`
 (`TableMetadata.notNullColumns`) that would end the run part-way through the load, so it is

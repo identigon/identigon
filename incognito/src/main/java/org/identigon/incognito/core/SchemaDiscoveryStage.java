@@ -716,7 +716,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
    * Whether a source SQL type has a type-matched {@code SYNTHESISE} shift primitive (SPEC Appendix
    * B) that needs no {@code directIdStrategy} hint.
    */
-  private static boolean isTemporalType(int sqlType) {
+  static boolean isTemporalType(int sqlType) {
     return switch (sqlType) {
       case java.sql.Types.DATE, java.sql.Types.TIMESTAMP, java.sql.Types.TIMESTAMP_WITH_TIMEZONE ->
           true;

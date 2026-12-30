@@ -958,20 +958,21 @@ public final class TableTransformLoadStage implements PipelineStage {
   /**
    * Applies the matching alterego shift to a temporal value, preserving its Java/JDBC type: {@code
    * LocalDate}/{@code java.sql.Date} via {@code dateT}; {@code java.sql.Timestamp}/{@code
-   * LocalDateTime} via {@code dateTimeT}; and {@code Instant} via {@code dateTimeT} at UTC. Returns
-   * {@code null} for a non-temporal value so the caller can choose a fallback. Routing date-time
-   * and timestamp columns through {@code shiftDateTime} - not {@code shiftDate} alone - is what
-   * keeps them from passing through unshifted (a real quasi-identifier surviving, SPEC §7.3).
-   * ({@code Instant} reuses {@code shiftDateTime} at UTC rather than {@code shiftInstant} so a
-   * single path covers every jitter mode - {@code shiftInstant} has no {@code DateField} overload,
-   * so it could not serve the within-month / within-year modes.)
+   * LocalDateTime} via {@code dateTimeT}; {@code OffsetDateTime} via {@code dateTimeT}, keeping its
+   * offset; and {@code Instant} via {@code dateTimeT} at UTC. Returns {@code null} for any other
+   * type, which the caller must not write unchanged. Routing date-time and timestamp columns
+   * through {@code shiftDateTime} - not {@code shiftDate} alone - is what keeps them from passing
+   * through unshifted (a real quasi-identifier surviving, SPEC §7.3). ({@code Instant} reuses
+   * {@code shiftDateTime} at UTC rather than {@code shiftInstant} so a single path covers every
+   * jitter mode - {@code shiftInstant} has no {@code DateField} overload, so it could not serve the
+   * within-month / within-year modes.)
    */
   // Package-private for direct unit testing of the Instant/LocalDateTime branches, which the JDBC
   // read path (rs.getObject -> java.sql.Date/Timestamp) does not reach.
   static Object shiftTemporalOrNull(
       Object value,
-      Transformation<LocalDate> dateT,
-      Transformation<java.time.LocalDateTime> dateTimeT) {
+      java.util.function.Function<LocalDate, LocalDate> dateT,
+      java.util.function.Function<java.time.LocalDateTime, java.time.LocalDateTime> dateTimeT) {
     if (value instanceof LocalDate ld) {
       return dateT.apply(ld);
     }
@@ -984,12 +985,41 @@ public final class TableTransformLoadStage implements PipelineStage {
     if (value instanceof java.time.LocalDateTime ldt) {
       return dateTimeT.apply(ldt);
     }
+    if (value instanceof java.time.OffsetDateTime odt) {
+      return dateTimeT.apply(odt.toLocalDateTime()).atOffset(odt.getOffset());
+    }
     if (value instanceof java.time.Instant inst) {
       java.time.LocalDateTime shifted =
           dateTimeT.apply(java.time.LocalDateTime.ofInstant(inst, java.time.ZoneOffset.UTC));
       return shifted.toInstant(java.time.ZoneOffset.UTC);
     }
     return null;
+  }
+
+  /**
+   * As {@link #shiftTemporalOrNull}, but fails for a type it cannot shift: the driver chooses the
+   * type, and writing the value unchanged would copy a real date (SPEC §7.2).
+   */
+  static Object shiftTemporal(
+      Object value,
+      java.util.function.Function<LocalDate, LocalDate> dateT,
+      java.util.function.Function<java.time.LocalDateTime, java.time.LocalDateTime> dateTimeT,
+      String tableName,
+      String columnName) {
+    Object shifted = shiftTemporalOrNull(value, dateT, dateTimeT);
+    if (shifted == null) {
+      // Name the type, never the value: it is a real date (SPEC §7.3).
+      throw new IncognitoException.ConstraintException(
+          "Cannot move the dates in column '"
+              + columnName
+              + "' in table '"
+              + tableName
+              + "': the database driver returns them as "
+              + value.getClass().getName()
+              + ", which is not supported. To empty the column instead, use role SENSITIVE with"
+              + " distinguishing: true and redactionStrategy: CLEAR.");
+    }
+    return shifted;
   }
 
   /** The most days {@code JITTER_DAYS} moves a column's dates by: its own setting, or 14. */
@@ -1047,8 +1077,8 @@ public final class TableTransformLoadStage implements PipelineStage {
           if (value == null) {
             return null;
           }
-          Object shifted = shiftTemporalOrNull(value, dateTransform, dateTimeTransform);
-          return shifted != null ? shifted : value;
+          return shiftTemporal(
+              value, dateTransform, dateTimeTransform, tableName, colPolicy.columnName());
         };
       }
       case JITTER_WITHIN_YEAR -> {
@@ -1059,8 +1089,8 @@ public final class TableTransformLoadStage implements PipelineStage {
           if (value == null) {
             return null;
           }
-          Object shifted = shiftTemporalOrNull(value, dateTransform, dateTimeTransform);
-          return shifted != null ? shifted : value;
+          return shiftTemporal(
+              value, dateTransform, dateTimeTransform, tableName, colPolicy.columnName());
         };
       }
       case JITTER_DAYS -> {
@@ -1075,8 +1105,8 @@ public final class TableTransformLoadStage implements PipelineStage {
             if (value == null) {
               return null;
             }
-            Object shifted = shiftTemporalOrNull(value, dateTransform, dateTimeTransform);
-            return shifted != null ? shifted : value;
+            return shiftTemporal(
+                value, dateTransform, dateTimeTransform, tableName, colPolicy.columnName());
           };
         } else {
           List<String> groupColumns = coherentColumns(group, tablePolicy, tableMeta);
@@ -1123,22 +1153,12 @@ public final class TableTransformLoadStage implements PipelineStage {
             }
 
             long d = delta;
-            if (value instanceof LocalDate ld) {
-              return ld.plusDays(d);
-            }
-            if (value instanceof java.sql.Date sd) {
-              return java.sql.Date.valueOf(sd.toLocalDate().plusDays(d));
-            }
-            if (value instanceof java.sql.Timestamp ts) {
-              return java.sql.Timestamp.valueOf(ts.toLocalDateTime().plusDays(d));
-            }
-            if (value instanceof java.time.LocalDateTime ldt) {
-              return ldt.plusDays(d);
-            }
-            if (value instanceof java.time.Instant inst) {
-              return inst.plus(d, java.time.temporal.ChronoUnit.DAYS);
-            }
-            return value;
+            return shiftTemporal(
+                value,
+                date -> date.plusDays(d),
+                dateTime -> dateTime.plusDays(d),
+                tableName,
+                colPolicy.columnName());
           };
         }
       }
@@ -1165,6 +1185,10 @@ public final class TableTransformLoadStage implements PipelineStage {
         yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
           if (value == null) {
             return null;
+          }
+          if (SchemaDiscoveryStage.isTemporalType(sqlType)) {
+            return shiftTemporal(
+                value, dateTransform, dateTimeTransform, tableName, colPolicy.columnName());
           }
           Object shifted = shiftTemporalOrNull(value, dateTransform, dateTimeTransform);
           return shifted != null ? shifted : strTransform.apply(value.toString());

@@ -29,6 +29,13 @@ restating them here too would be the same fact in two places.
   volume check find a fault, and tests of how a row's nulls, linked timestamps and keys of several
   columns are transformed.
 
+### Fixed
+
+- **incognito:** A run fails if the database driver returns a date as a Java type that cannot be
+  shifted. Before, a jitter strategy copied the real date unchanged. `OffsetDateTime` is now
+  shifted. Copies of a PostgreSQL database are not affected: its driver returns types that were
+  already shifted.
+
 ## [3.7.0] - 2026-12-29
 
 ### Added

@@ -13,7 +13,10 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -122,6 +125,58 @@ class RowTransformationTest {
                 + shift
                 + ") <= 14"));
     assertTrue(count(target, "\"stay\" WHERE " + shift + " <> 0") > 0, "no date moved");
+  }
+
+  /** H2 returns these as {@code OffsetDateTime}, unlike PostgreSQL's driver. */
+  @Test
+  void timestampsWithATimeZoneMoveAndKeepTheirTimeAndOffset() throws SQLException {
+    List<String> columns =
+        List.of("within_month", "within_year", "by_days", "linked", "synthesised");
+    String ddl =
+        "CREATE TABLE \"event\" (\"id\" BIGINT PRIMARY KEY, \""
+            + String.join("\" TIMESTAMP WITH TIME ZONE, \"", columns)
+            + "\" TIMESTAMP WITH TIME ZONE);";
+    String value = "DATEADD('DAY', X, TIMESTAMP WITH TIME ZONE '2024-06-01 10:30:00+05:00')";
+    DataSource source =
+        freshDb(
+            ddl
+                + "INSERT INTO \"event\" SELECT X, "
+                + String.join(", ", Collections.nCopies(columns.size(), value))
+                + " FROM SYSTEM_RANGE(1, 20);");
+    DataSource target = freshDb(ddl);
+
+    load(
+        source,
+        target,
+        AnonymisationPolicy.builder()
+            .table(
+                "event",
+                t ->
+                    t.column(id())
+                        .column(
+                            "within_month",
+                            ColumnRole.QUASI_ID,
+                            QuasiIdStrategy.JITTER_WITHIN_MONTH)
+                        .column(
+                            "within_year", ColumnRole.QUASI_ID, QuasiIdStrategy.JITTER_WITHIN_YEAR)
+                        .column("by_days", ColumnRole.QUASI_ID, QuasiIdStrategy.JITTER_DAYS)
+                        .column(linked("linked"))
+                        .column("synthesised", ColumnRole.QUASI_ID, QuasiIdStrategy.SYNTHESISE))
+            .build());
+
+    for (String column : columns) {
+      int moved = 0;
+      for (int id = 1; id <= 20; id++) {
+        OffsetDateTime before = (OffsetDateTime) row(source, "event", id).get(column);
+        OffsetDateTime after = (OffsetDateTime) row(target, "event", id).get(column);
+        assertEquals(before.toOffsetTime(), after.toOffsetTime(), column);
+        if (!before.equals(after)) {
+          moved++;
+        }
+      }
+      assertTrue(moved > 10, column + " moved in only " + moved + " of 20 rows");
+    }
+    assertEquals(20, count(target, "\"event\" WHERE EXTRACT(MONTH FROM \"within_month\") = 6"));
   }
 
   @Test

@@ -3,6 +3,7 @@ package org.identigon.incognito.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -11,13 +12,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.identigon.alterego.AlterEgo;
 import org.identigon.alterego.Transformation;
+import org.identigon.incognito.api.IncognitoException;
 import org.junit.jupiter.api.Test;
 
 /**
  * Unit-tests {@link TableTransformLoadStage#shiftTemporalOrNull} across every temporal type. The
- * JDBC read path only ever yields {@code java.sql.Date}/{@code java.sql.Timestamp} (via {@code
+ * PostgreSQL driver only ever yields {@code java.sql.Date}/{@code java.sql.Timestamp} (via {@code
  * rs.getObject}), so the {@code LocalDateTime} and {@code Instant} branches are unreachable
  * end-to-end - this exercises them directly, verifying type preservation, that the time-of-day is
  * kept (seconds-shift 0), and that {@code Instant} is handled via {@code shiftDateTime} at UTC.
@@ -75,10 +79,33 @@ class TemporalShiftTest {
     assertEquals(
         0, deltaSeconds % 86_400, "Instant shifted by whole days only - time-of-day preserved");
 
+    // OffsetDateTime -> OffsetDateTime, time-of-day and offset preserved
+    OffsetDateTime odt = ldt.atOffset(ZoneOffset.ofHours(5));
+    assertEquals(
+        ((LocalDateTime) shiftedLdt).atOffset(ZoneOffset.ofHours(5)),
+        TableTransformLoadStage.shiftTemporalOrNull(odt, dateT, dateTimeT));
+
     // Non-temporal -> null (caller falls back, e.g. to string fabrication)
     assertNull(TableTransformLoadStage.shiftTemporalOrNull("not-a-date", dateT, dateTimeT));
 
     // Deterministic: the same input yields the same shifted value.
     assertEquals(shiftedInst, TableTransformLoadStage.shiftTemporalOrNull(inst, dateT, dateTimeT));
+  }
+
+  /** A driver can return its own date type. The date must not be copied, or shown. */
+  @Test
+  void aTypeThatCannotBeShiftedEndsTheRun() {
+    IncognitoException e =
+        assertThrows(
+            IncognitoException.ConstraintException.class,
+            () ->
+                TableTransformLoadStage.shiftTemporal(
+                    "1980-06-15", dateT, dateTimeT, "person", "born"));
+
+    assertEquals(
+        "Cannot move the dates in column 'born' in table 'person': the database driver returns them"
+            + " as java.lang.String, which is not supported. To empty the column instead, use role"
+            + " SENSITIVE with distinguishing: true and redactionStrategy: CLEAR.",
+        e.getMessage());
   }
 }
