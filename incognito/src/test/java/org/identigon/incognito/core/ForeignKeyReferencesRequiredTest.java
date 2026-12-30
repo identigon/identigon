@@ -21,7 +21,7 @@ import org.identigon.incognito.policy.AnonymisationPolicy;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code TableTransformLoadStage.buildFkTransformer}'s defence-in-depth guard for a single-column
+ * {@code ForeignKeyTransformers.buildFkTransformer}'s defence-in-depth guard for a single-column
  * {@code FOREIGN_KEY} with no declared {@code references}. Normally {@code
  * SchemaDiscoveryStage.validateTablePolicy} already catches this fail-closed before any row is
  * touched ({@link SchemaDiscoveryStageValidateTest}), and {@code run} always calls it first - so

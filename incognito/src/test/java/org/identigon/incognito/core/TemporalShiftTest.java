@@ -20,7 +20,7 @@ import org.identigon.incognito.api.IncognitoException;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit-tests {@link TableTransformLoadStage#shiftTemporalOrNull} across every temporal type. The
+ * Unit-tests {@link QuasiIdTransformers#shiftTemporalOrNull} across every temporal type. The
  * PostgreSQL driver only ever yields {@code java.sql.Date}/{@code java.sql.Timestamp} (via {@code
  * rs.getObject}), so the {@code LocalDateTime} and {@code Instant} branches are unreachable
  * end-to-end - this exercises them directly, verifying type preservation, that the time-of-day is
@@ -45,17 +45,17 @@ class TemporalShiftTest {
     // LocalDate -> LocalDate
     assertInstanceOf(
         LocalDate.class,
-        TableTransformLoadStage.shiftTemporalOrNull(LocalDate.of(1980, 6, 15), dateT, dateTimeT));
+        QuasiIdTransformers.shiftTemporalOrNull(LocalDate.of(1980, 6, 15), dateT, dateTimeT));
 
     // java.sql.Date -> java.sql.Date
     assertInstanceOf(
         java.sql.Date.class,
-        TableTransformLoadStage.shiftTemporalOrNull(
+        QuasiIdTransformers.shiftTemporalOrNull(
             java.sql.Date.valueOf("1980-06-15"), dateT, dateTimeT));
 
     // java.sql.Timestamp -> java.sql.Timestamp, time-of-day preserved
     Timestamp ts = Timestamp.valueOf("1980-06-15 14:30:45");
-    Object shiftedTs = TableTransformLoadStage.shiftTemporalOrNull(ts, dateT, dateTimeT);
+    Object shiftedTs = QuasiIdTransformers.shiftTemporalOrNull(ts, dateT, dateTimeT);
     assertInstanceOf(Timestamp.class, shiftedTs);
     assertEquals(
         LocalTime.of(14, 30, 45),
@@ -64,7 +64,7 @@ class TemporalShiftTest {
 
     // LocalDateTime -> LocalDateTime, time-of-day preserved
     LocalDateTime ldt = LocalDateTime.of(1980, 6, 15, 9, 5, 30);
-    Object shiftedLdt = TableTransformLoadStage.shiftTemporalOrNull(ldt, dateT, dateTimeT);
+    Object shiftedLdt = QuasiIdTransformers.shiftTemporalOrNull(ldt, dateT, dateTimeT);
     assertInstanceOf(LocalDateTime.class, shiftedLdt);
     assertEquals(
         LocalTime.of(9, 5, 30),
@@ -73,7 +73,7 @@ class TemporalShiftTest {
 
     // Instant -> Instant, shifted by a whole number of days (via shiftDateTime at UTC)
     Instant inst = Instant.parse("1980-06-15T14:30:45Z");
-    Object shiftedInst = TableTransformLoadStage.shiftTemporalOrNull(inst, dateT, dateTimeT);
+    Object shiftedInst = QuasiIdTransformers.shiftTemporalOrNull(inst, dateT, dateTimeT);
     assertInstanceOf(Instant.class, shiftedInst);
     long deltaSeconds = Duration.between(inst, (Instant) shiftedInst).getSeconds();
     assertEquals(
@@ -83,13 +83,13 @@ class TemporalShiftTest {
     OffsetDateTime odt = ldt.atOffset(ZoneOffset.ofHours(5));
     assertEquals(
         ((LocalDateTime) shiftedLdt).atOffset(ZoneOffset.ofHours(5)),
-        TableTransformLoadStage.shiftTemporalOrNull(odt, dateT, dateTimeT));
+        QuasiIdTransformers.shiftTemporalOrNull(odt, dateT, dateTimeT));
 
     // Non-temporal -> null (caller falls back, e.g. to string fabrication)
-    assertNull(TableTransformLoadStage.shiftTemporalOrNull("not-a-date", dateT, dateTimeT));
+    assertNull(QuasiIdTransformers.shiftTemporalOrNull("not-a-date", dateT, dateTimeT));
 
     // Deterministic: the same input yields the same shifted value.
-    assertEquals(shiftedInst, TableTransformLoadStage.shiftTemporalOrNull(inst, dateT, dateTimeT));
+    assertEquals(shiftedInst, QuasiIdTransformers.shiftTemporalOrNull(inst, dateT, dateTimeT));
   }
 
   /** A driver can return its own date type. The date must not be copied, or shown. */
@@ -99,7 +99,7 @@ class TemporalShiftTest {
         assertThrows(
             IncognitoException.ConstraintException.class,
             () ->
-                TableTransformLoadStage.shiftTemporal(
+                QuasiIdTransformers.shiftTemporal(
                     "1980-06-15", dateT, dateTimeT, "person", "born"));
 
     assertEquals(

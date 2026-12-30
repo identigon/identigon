@@ -137,8 +137,8 @@ class PolicySettingsThatCannotWorkTest {
     for (JDBCType type : JDBCType.values()) {
       int code = type.getVendorTypeNumber();
       assertEquals(
-          TableTransformLoadStage.redactedConstant(alterEgo, code) != null,
-          TableTransformLoadStage.hasRedactedConstant(code),
+          RedactionTransformers.redactedConstant(alterEgo, code) != null,
+          RedactionTransformers.hasRedactedConstant(code),
           type.getName());
     }
   }

@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** steps 1 to 4 are done. Checked against the code of v3.7.0. Next: step 5.
+**Status:** steps 1 to 5 are done. Checked against the code of v3.7.0. Next: step 6.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -51,13 +51,12 @@ Each step is a commit that passes the full build with Docker running.
    A transformer takes the value, its SQL type and a `RowContext`. The table metadata is not in it,
    because each factory already has it.
 
-5. **Move the transformer factories out of `TableTransformLoadStage`**
+5. **Move the transformer factories out of `TableTransformLoadStage`** (done)
 
-   Primary key, foreign key, `DIRECT_ID`, redaction, `QUASI_ID` and inherited attribute each get a
-   class. `QUASI_ID` keeps calling the `DIRECT_ID` factory, so that there is still one map from
-   strategy to generator. `SchemaDiscoveryStage` calls `jitterWindow`, `redactsToNull` and
-   `hasRedactedConstant`, and tests call `redactedConstant`, `shiftTemporalOrNull` and
-   `uniquenessFallback`; move each with its factory and update the callers.
+   Each kind of column has a class whose name ends in `Transformers`.
+   `TableTransformLoadStage.buildTransformer` chooses between them by role. `QuasiIdTransformers`
+   calls `DirectIdTransformers.buildDirectIdTransformer`, so that there is still one map from
+   strategy to generator.
 
 6. **Split what remains of `TableTransformLoadStage`**
 

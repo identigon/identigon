@@ -450,7 +450,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
   /**
    * Fail-closed guard for a {@code FOREIGN_KEY} with no declared {@code references} (SPEC §7.2,
    * §4.1). A <em>single-column</em> FK is resolved at load time via the policy-declared {@code
-   * referencedTable}/{@code referencedColumn} ({@code TableTransformLoadStage.buildFkTransformer}),
+   * referencedTable}/{@code referencedColumn} ({@code ForeignKeyTransformers.buildFkTransformer}),
    * not structurally, so without this check a missing block surfaces only as a {@code
    * NullPointerException} from the key-translation store mid-load. A composite FK is resolved
    * purely structurally from the discovered constraint and consults no policy field, so it is
@@ -640,7 +640,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
               windows
                   .computeIfAbsent(
                       colPol.coherenceGroup(), group -> new java.util.LinkedHashMap<>())
-                  .put(column, TableTransformLoadStage.jitterWindow(colPol)));
+                  .put(column, QuasiIdTransformers.jitterWindow(colPol)));
     }
     windows.forEach((group, days) -> {
       if (new java.util.HashSet<>(days.values()).size() > 1) {
@@ -670,7 +670,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       List<String> failures) {
     Integer sqlType = table.columnTypes() == null ? null : table.columnTypes().get(column);
     if (!table.notNullColumns().contains(column)
-        || !TableTransformLoadStage.redactsToNull(colPol.redactionStrategy(), sqlType)) {
+        || !RedactionTransformers.redactsToNull(colPol.redactionStrategy(), sqlType)) {
       return;
     }
     String remedy;
@@ -684,7 +684,7 @@ public final class SchemaDiscoveryStage implements PipelineStage {
       remedy = "It is part of the primary key, so use role PRIMARY_KEY.";
     } else if (table.uniqueCandidateKeys().contains(column)) {
       remedy = "Its values must be unique, so use role UNIQUE_CANDIDATE_KEY.";
-    } else if (sqlType == null || TableTransformLoadStage.hasRedactedConstant(sqlType)) {
+    } else if (sqlType == null || RedactionTransformers.hasRedactedConstant(sqlType)) {
       remedy = "Use redactionStrategy: CONSTANT, which writes the same placeholder in every row.";
     } else {
       remedy =

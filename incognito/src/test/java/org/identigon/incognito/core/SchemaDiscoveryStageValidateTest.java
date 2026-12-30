@@ -85,7 +85,7 @@ class SchemaDiscoveryStageValidateTest {
   /**
    * A {@code FOREIGN_KEY} column with no {@code references} used to validate cleanly and then hit a
    * raw {@code NullPointerException} at {@code run} time (v3.1.0 tutorial-feedback finding): {@code
-   * TableTransformLoadStage.buildFkTransformer} passes the null {@code referencedTable} straight to
+   * ForeignKeyTransformers.buildFkTransformer} passes the null {@code referencedTable} straight to
    * the key-translation store's lookup. This is the fail-closed check that catches it here instead
    * - and, since the parent's single-column PK is discoverable, offers the exact suggestion {@code
    * ScaffoldCommand} would.
