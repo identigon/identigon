@@ -428,6 +428,8 @@ public final class TableTransformLoadStage implements PipelineStage {
             // ignores it, so this changes nothing for columns outside that trio.
             org.identigon.alterego.RecordScope recordScope =
                 sourcePk != null ? alterEgo.record(String.valueOf(sourcePk)) : alterEgo.record();
+            RowContext rowContext =
+                new RowContext(row, sourcePk, recordScope, surrogateCounter, context);
             try (recordScope) {
               for (int i = 0; i < columnsToProcess.size(); i++) {
                 ColumnTransformer transformer = transformers.get(i);
@@ -438,16 +440,7 @@ public final class TableTransformLoadStage implements PipelineStage {
 
                 Object transformedValue;
                 try {
-                  transformedValue =
-                      transformer.transform(
-                          originalValue,
-                          row,
-                          sourcePk,
-                          sqlType,
-                          surrogateCounter,
-                          context,
-                          tableMeta,
-                          recordScope);
+                  transformedValue = transformer.transform(originalValue, sqlType, rowContext);
                 } catch (CyclicFkException e) {
                   // Defer this update. We will create the DeferredUpdate after the row loop
                   // when the target PK is definitely known.
@@ -599,9 +592,15 @@ public final class TableTransformLoadStage implements PipelineStage {
                   + tableMeta.tableName()
                   + "' needs derivedFrom, the table and column it is a copy of.");
         }
-        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) ->
+        yield (value, sqlType, row) ->
             resolveInheritedValue(
-                ctx, metadataByName, meta.tableName(), pk, derivedTable, derivedColumn, columnName);
+                row.run(),
+                metadataByName,
+                tableMeta.tableName(),
+                row.key(),
+                derivedTable,
+                derivedColumn,
+                columnName);
       }
       case PAYLOAD, GENERATED_COLUMN -> ColumnTransformer.PASSTHROUGH;
       default -> ColumnTransformer.PASSTHROUGH;
@@ -615,10 +614,8 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
 
     return switch (strategy) {
-      case SEQUENTIAL_LONG ->
-          (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> counter.getAndIncrement();
-      case UUID_V4 ->
-          (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> java.util.UUID.randomUUID();
+      case SEQUENTIAL_LONG -> (value, sqlType, row) -> row.counter().getAndIncrement();
+      case UUID_V4 -> (value, sqlType, row) -> java.util.UUID.randomUUID();
       case PASSTHROUGH_SURROGATE -> ColumnTransformer.PASSTHROUGH;
     };
   }
@@ -655,11 +652,11 @@ public final class TableTransformLoadStage implements PipelineStage {
                 + tableMeta.tableName()
                 + "' has no references declared. Add the table and column it points to.");
       }
-      return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+      return (value, sqlType, row) -> {
         if (value == null) {
           return null;
         }
-        Optional<Object> mapped = ctx.keyStore().get(referencedTable, value);
+        Optional<Object> mapped = row.run().keyStore().get(referencedTable, value);
         if (mapped.isPresent()) {
           return mapped.get();
         }
@@ -725,14 +722,14 @@ public final class TableTransformLoadStage implements PipelineStage {
     }
     int thisIdx = orderedChildCols.indexOf(columnName);
 
-    return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+    return (value, sqlType, row) -> {
       if (value == null) {
         return null;
       }
       Object[] lookupVals = new Object[orderedChildCols.size()];
       for (int i = 0; i < orderedChildCols.size(); i++) {
         String c = orderedChildCols.get(i);
-        lookupVals[i] = row.value(c);
+        lookupVals[i] = row.source().value(c);
         // A sibling FK column is null on THIS row even though the whole composite FK is
         // schema-complete (checked above) - a partial-null composite FK value (valid under
         // SQL's default MATCH SIMPLE semantics). Leave this column's own value as-is; it is
@@ -743,7 +740,7 @@ public final class TableTransformLoadStage implements PipelineStage {
       }
       org.identigon.incognito.api.CompositeKey lookup =
           new org.identigon.incognito.api.CompositeKey(lookupVals);
-      Optional<Object> mapped = ctx.keyStore().get(parentTable, lookup);
+      Optional<Object> mapped = row.run().keyStore().get(parentTable, lookup);
       if (mapped.isPresent()
           && mapped.get() instanceof org.identigon.incognito.api.CompositeKey ck) {
         return ck.components()[thisIdx];
@@ -751,7 +748,7 @@ public final class TableTransformLoadStage implements PipelineStage {
       if (cyclicTables.contains(parentTable)) {
         throw new IncognitoException.ConstraintException(
             "Composite FK on '"
-                + meta.tableName()
+                + tableMeta.tableName()
                 + "' references cyclic table '"
                 + parentTable
                 + "'. A composite foreign key to a table in a cyclic loop is not supported yet.");
@@ -760,7 +757,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           "No key translation for a value of composite FOREIGN_KEY "
               + orderedChildCols
               + " in table '"
-              + meta.tableName()
+              + tableMeta.tableName()
               + "': no row with that key was loaded into referenced table '"
               + parentTable
               + "'");
@@ -808,7 +805,7 @@ public final class TableTransformLoadStage implements PipelineStage {
     Transformation<String> finalTransformation =
         isUnique ? transformation.unique() : transformation;
 
-    return (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+    return (value, sqlType, row) -> {
       if (value == null) {
         return null;
       }
@@ -818,19 +815,19 @@ public final class TableTransformLoadStage implements PipelineStage {
       // one is present (alterego SPEC §6.3). Every other strategy's output is unaffected,
       // since only those three ever consult record-scoped attributes at all.
       if (!isUnique) {
-        return recordScope.apply(finalTransformation, value.toString());
+        return row.scope().apply(finalTransformation, value.toString());
       }
       try {
-        return recordScope.apply(finalTransformation, value.toString());
+        return row.scope().apply(finalTransformation, value.toString());
       } catch (org.identigon.alterego.AlterEgoCollisionException e) {
-        long seq = counter.getAndIncrement();
+        long seq = row.counter().getAndIncrement();
         if (sqlType == Types.INTEGER
             || sqlType == Types.BIGINT
             || sqlType == Types.NUMERIC
             || sqlType == Types.DECIMAL) {
           return seq;
         }
-        return uniquenessFallback(recordScope.apply(transformation, value.toString()), seq);
+        return uniquenessFallback(row.scope().apply(transformation, value.toString()), seq);
       }
     };
   }
@@ -854,9 +851,9 @@ public final class TableTransformLoadStage implements PipelineStage {
               + "(VARCHAR/CHAR/...) - its SQL type does not support a custom text placeholder.");
     }
     return switch (strategy) {
-      case CLEAR -> (val, row, pk, type, counter, ctx, meta, recordScope) -> null;
+      case CLEAR -> (val, type, row) -> null;
       case CONSTANT ->
-          (val, row, pk, type, counter, ctx, meta, recordScope) -> {
+          (val, type, row) -> {
             if (val == null) {
               return null;
             }
@@ -866,7 +863,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             return redactedConstant(alterEgo, type);
           };
       case MASK ->
-          (val, row, pk, type, counter, ctx, meta, recordScope) -> {
+          (val, type, row) -> {
             if (val == null) {
               return null;
             }
@@ -1073,7 +1070,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         Transformation<LocalDate> dateTransform = alterEgo.shiftDate(AlterEgo.DateField.MONTH);
         Transformation<java.time.LocalDateTime> dateTimeTransform =
             alterEgo.shiftDateTime(AlterEgo.DateField.MONTH, 0);
-        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, sqlType, row) -> {
           if (value == null) {
             return null;
           }
@@ -1085,7 +1082,7 @@ public final class TableTransformLoadStage implements PipelineStage {
         Transformation<LocalDate> dateTransform = alterEgo.shiftDate(AlterEgo.DateField.YEAR);
         Transformation<java.time.LocalDateTime> dateTimeTransform =
             alterEgo.shiftDateTime(AlterEgo.DateField.YEAR, 0);
-        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, sqlType, row) -> {
           if (value == null) {
             return null;
           }
@@ -1101,7 +1098,7 @@ public final class TableTransformLoadStage implements PipelineStage {
           Transformation<LocalDate> dateTransform = alterEgo.shiftDate(days);
           Transformation<java.time.LocalDateTime> dateTimeTransform =
               alterEgo.shiftDateTime(days, 0);
-          yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+          yield (value, sqlType, row) -> {
             if (value == null) {
               return null;
             }
@@ -1118,7 +1115,7 @@ public final class TableTransformLoadStage implements PipelineStage {
                     return Long.toString(d);
                   });
 
-          yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+          yield (value, sqlType, row) -> {
             if (value == null) {
               return null;
             }
@@ -1127,11 +1124,11 @@ public final class TableTransformLoadStage implements PipelineStage {
             // Scoping the lookup by group means an unrelated parent's delta can never
             // contaminate, so multiple FKs are handled correctly (SPEC §4.2, guide §3).
             Long delta = null;
-            for (Map.Entry<String, String> fk : meta.foreignKeys().entrySet()) {
-              Object fkValue = row.value(fk.getKey());
+            for (Map.Entry<String, String> fk : tableMeta.foreignKeys().entrySet()) {
+              Object fkValue = row.source().value(fk.getKey());
               if (fkValue != null) {
                 Optional<Long> parentDelta =
-                    ctx.cascadeStore().getJitterDelta(group, fk.getValue(), fkValue);
+                    row.run().cascadeStore().getJitterDelta(group, fk.getValue(), fkValue);
                 if (parentDelta.isPresent()) {
                   delta = parentDelta.get();
                   break;
@@ -1142,14 +1139,19 @@ public final class TableTransformLoadStage implements PipelineStage {
             // No anchor above: this entity originates the group - derive its own
             // salt-keyed delta (never pk.hashCode(); the source PK is known).
             if (delta == null) {
-              String key = pk != null ? pk.toString() : coherentRowKey(row, groupColumns);
+              String key =
+                  row.key() != null
+                      ? row.key().toString()
+                      : coherentRowKey(row.source(), groupColumns);
               delta = Long.parseLong(hmacer.apply(key));
             }
 
             // Re-publish the effective delta under this entity so deeper descendants
             // (grandchildren) inherit the same shift via a single one-hop lookup.
-            if (pk != null) {
-              ctx.cascadeStore().putJitterDelta(group, meta.tableName(), pk, delta);
+            if (row.key() != null) {
+              row.run()
+                  .cascadeStore()
+                  .putJitterDelta(group, tableMeta.tableName(), row.key(), delta);
             }
 
             long d = delta;
@@ -1182,7 +1184,7 @@ public final class TableTransformLoadStage implements PipelineStage {
             alterEgo.shiftDateTime(SYNTHESISE_DATE_WINDOW_DAYS, 0);
         Transformation<String> strTransform =
             alterEgo.bind(domain, (input, ctx) -> fabricateShapePreserving(input, ctx.random()));
-        yield (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> {
+        yield (value, sqlType, row) -> {
           if (value == null) {
             return null;
           }
@@ -1392,22 +1394,30 @@ public final class TableTransformLoadStage implements PipelineStage {
     return sb.toString();
   }
 
+  /**
+   * What a transformer can use besides the value itself. One is made for each row.
+   *
+   * @param source the source row
+   * @param key the row's own source primary key, as {@link #buildSourceKey} gives it, or {@code
+   *     null}
+   * @param scope the alterego scope in which the row's values agree with each other
+   * @param counter the table's counter for new sequential keys
+   * @param run the run's context
+   */
+  record RowContext(
+      SourceRow source,
+      Object key,
+      org.identigon.alterego.RecordScope scope,
+      AtomicLong counter,
+      PipelineContext run) {}
+
   /** Functional interface for per-column transformation logic. */
   @FunctionalInterface
   interface ColumnTransformer {
     /** Passthrough: returns the value unchanged. */
-    ColumnTransformer PASSTHROUGH =
-        (value, row, pk, sqlType, counter, ctx, meta, recordScope) -> value;
+    ColumnTransformer PASSTHROUGH = (value, sqlType, row) -> value;
 
-    Object transform(
-        Object value,
-        SourceRow row,
-        Object sourcePk,
-        int sqlType,
-        AtomicLong surrogateCounter,
-        PipelineContext ctx,
-        SchemaInspector.TableMetadata meta,
-        org.identigon.alterego.RecordScope recordScope)
+    Object transform(Object value, int sqlType, RowContext row)
         throws SQLException, IncognitoException;
   }
 

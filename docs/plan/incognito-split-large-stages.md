@@ -1,6 +1,6 @@
 # Break up `TableTransformLoadStage` and `VerificationStage`
 
-**Status:** steps 1 to 3 are done. Checked against the code of v3.7.0. Next: step 4.
+**Status:** steps 1 to 4 are done. Checked against the code of v3.7.0. Next: step 5.
 
 The two classes are 1,412 and 1,271 lines, and most of that is in a few long methods:
 `VerificationStage.process` (434 lines), and in `TableTransformLoadStage` `processTable` (226),
@@ -46,11 +46,10 @@ Each step is a commit that passes the full build with Docker running.
    `VerificationStage.CHECKS` lists the six `VerificationCheck` classes in order. Each adds to one
    `VerificationFindings`, which the stage stores in the context at the end.
 
-4. **Pass one object to column transformers instead of eight parameters**
+4. **Pass one object to column transformers instead of eight parameters** (done)
 
-   Only the value and its SQL type change from column to column. The source row, its key and the
-   `RecordScope` belong to the row; the counter, the context and the table metadata belong to the
-   table.
+   A transformer takes the value, its SQL type and a `RowContext`. The table metadata is not in it,
+   because each factory already has it.
 
 5. **Move the transformer factories out of `TableTransformLoadStage`**
 
