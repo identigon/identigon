@@ -176,7 +176,7 @@ class RecordScopeTest {
 
   @Test
   void keyedRandomnessDiffersFromRandomnessDerivedUnderAnyOrdinaryDomain() {
-    // Sanity check that keyed record-attribute derivation is genuinely a distinct purpose, not
+    // Check that keyed record-attribute derivation is genuinely a distinct purpose, not
     // accidentally reusing the plain randomness derivation for the same salt/key.
     AlterEgo eg = alterego();
     Transformation<String> t1 = eg.bind("test:field-a", RESOLVES_ROLL);

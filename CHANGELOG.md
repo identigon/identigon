@@ -303,9 +303,9 @@ restating them here too would be the same fact in two places.
   (`proseWrap: "always"`, `printWidth: 100` matching `MD013`'s own `line_length`,
   `embeddedLanguageFormatting: "off"`, mirroring the sibling repo); the pre-commit hook's
   `--embedded-language-formatting=off` flag moved into that file. Every tracked `.md` file was then
-  reformatted for real for the first time - reverified with the same rigor as the original adoption
+  reformatted for real for the first time - reverified with the same rigour as the original adoption
   (every fenced code block byte-identical before/after, `markdownlint-cli2` clean across all 60
-  files, per-file word-count sanity check).
+  files, per-file word-count check).
 
 ### Security
 
