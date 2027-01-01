@@ -35,6 +35,8 @@ restating them here too would be the same fact in two places.
   shifted. Before, a jitter strategy copied the real date unchanged. `OffsetDateTime` is now
   shifted. Copies of a PostgreSQL database are not affected: its driver returns types that were
   already shifted.
+- **incognito:** The title of the HTML and Markdown reports says "DPIA Artefact", the spelling used
+  elsewhere, instead of "DPIA Artifact".
 
 ## [3.7.0] - 2026-12-29
 

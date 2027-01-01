@@ -164,7 +164,7 @@ Before you edit:
 
 ### effigies
 
-1. **Metadata only.** Discovery and every emitted artifact carry schema metadata, never sampled real
+1. **Metadata only.** Discovery and every emitted artefact carry schema metadata, never sampled real
    data values.
 2. **Fail-closed preserved.** Effigies suggests roles; it never assigns one behind the user's back.
 3. **No model in the engine path.** Inference is authoring; the anonymisation run is a

@@ -26,7 +26,7 @@ Three boundaries are deliberate:
 
 - **No model in the engine path.** Any inference - heuristic or agent-driven - is _authoring_. The
   anonymisation itself stays a deterministic, reproducible, model-free incognito run. The policy
-  YAML is the durable, checked-in, reviewable artifact; Effigies helps you write it, then gets out
+  YAML is the durable, checked-in, reviewable artefact; Effigies helps you write it, then gets out
   of the way.
 - **Fail-closed survives.** Effigies never assigns a column role behind your back. It _suggests_; an
   unclassified column still aborts the run (incognito's fail-closed contract, ADR-0017). A person
@@ -34,7 +34,7 @@ Three boundaries are deliberate:
   misdeclaration lint, structural findings, and the illustrative sample rows - helps with that
   review, but does not catch every mistake: no check flags real personal data in an ordinary column
   marked `PAYLOAD`.
-- **Metadata only.** Schema discovery and any artifact Effigies produces for a human or an agent
+- **Metadata only.** Schema discovery and any artefact Effigies produces for a human or an agent
   carry schema _metadata_ (names, types, the FK graph) - never sampled real values. Authoring works
   from the schema, not the data.
 

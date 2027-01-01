@@ -28,9 +28,9 @@ Effigies. The reasoning for this split is in
 These are the properties that make Effigies safe to point at a production database. They mirror and
 respect incognito's own contract.
 
-1. **Metadata only, never data.** Discovery and every artifact Effigies emits carry schema
+1. **Metadata only, never data.** Discovery and every artefact Effigies emits carry schema
    _metadata_ - table/column names, SQL types, the primary-/foreign-key graph, unique constraints.
-   Effigies must **never** `SELECT` row values into a file, a log, or an artifact handed to a human
+   Effigies must **never** `SELECT` row values into a file, a log, or an artefact handed to a human
    or an agent. Authoring reasons about the schema, not the data. Its error output follows suit: it
    connects to PostgreSQL with the driver's `logServerErrorDetail` turned off, so a database error
    cannot quote row values onto the terminal.
@@ -40,7 +40,7 @@ respect incognito's own contract.
    that silently defaults a column to a pass-through role.
 3. **No model in the engine path.** Inference (heuristic or agent-driven) is authoring and produces
    a _draft_. The anonymisation run is a plain, reproducible incognito execution with no model call
-   in it. The `policy.yaml` is the durable, reviewable artifact.
+   in it. The `policy.yaml` is the durable, reviewable artefact.
 4. **Secrets stay out of the config.** A `policy.yaml` is meant to be reviewed and checked in.
    Database credentials and any fixed/`persistent` salt bytes are **secret material** and are
    supplied out-of-band (environment / secrets manager / flag), never written into the policy or any

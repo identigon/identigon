@@ -30,7 +30,7 @@ public final class DpiaArtefactEmitter {
       """
       <!doctype html>
       <html lang="en"><head><meta charset="utf-8">
-      <title>Identigon Anonymisation Report (DPIA Artifact)</title>
+      <title>Identigon Anonymisation Report (DPIA Artefact)</title>
       <style>
       body{font-family:system-ui,sans-serif;margin:2rem;max-width:70rem}
       table{border-collapse:collapse;margin:.5rem 0 1.5rem}
@@ -41,13 +41,13 @@ public final class DpiaArtefactEmitter {
       caption{font-weight:bold;text-align:left;padding:.3rem 0}
       </style>
       </head><body>
-      <h1>Identigon Anonymisation Report (DPIA Artifact)</h1>
+      <h1>Identigon Anonymisation Report (DPIA Artefact)</h1>
       """;
 
   // --- JSON ---------------------------------------------------------------------------------
 
   /**
-   * Emits the report as a JSON document - the machine-readable DPIA artifact for ingestion into a
+   * Emits the report as a JSON document - the machine-readable DPIA artefact for ingestion into a
    * governance system.
    *
    * @param report the anonymisation report to emit
@@ -168,7 +168,7 @@ public final class DpiaArtefactEmitter {
   // --- HTML ---------------------------------------------------------------------------------
 
   /**
-   * Emits the report as a self-contained HTML document - the presentation-ready DPIA artifact.
+   * Emits the report as a self-contained HTML document - the presentation-ready DPIA artefact.
    *
    * @param report the anonymisation report to emit
    * @param outputPath the path where the HTML file will be written
@@ -408,7 +408,7 @@ public final class DpiaArtefactEmitter {
   public static void emitMarkdown(AnonymisationReport report, Path outputPath)
       throws IncognitoException {
     try (Writer writer = Files.newBufferedWriter(outputPath)) {
-      writer.write("# Identigon Anonymisation Report (DPIA Artifact)\n\n");
+      writer.write("# Identigon Anonymisation Report (DPIA Artefact)\n\n");
 
       writer.write(
           String.format(
