@@ -58,7 +58,7 @@ appear:
 3. Packaged into `META-INF/` inside the built JAR - both `NOTICE` and the root `LICENCE` file (MIT;
    covers the source code only, not the OGL data - see its own text) are copied there by a Gradle
    task on `jar`, not automatic. Most consumers receive only the JAR, never the repository, so both
-   files must travel inside the artifact itself.
+   files must travel inside the artefact itself.
 4. Referenced from `README.md`, stating plainly that dictionary data derives from OGL-licensed UK
    government sources and pointing at `NOTICE`, so downstream users know their own OGL obligation
    exists and where to find the text rather than discovering it themselves.

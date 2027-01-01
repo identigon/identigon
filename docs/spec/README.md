@@ -5,7 +5,7 @@ operator may rely on. **This file holds none of that contract directly** - it is
 only scope and which member covers what. If you're about to write a behaviour fact _here_, it
 belongs in one of the three members below instead; this file only ever names them, never substitutes
 for them. The specification is a small tree, not one document, because `alterego`, `incognito`, and
-`effigies` are three separately usable artifacts with three separate contracts - even though they
+`effigies` are three separately usable artefacts with three separate contracts - even though they
 version and release together (see [ADR-0024](../decisions/0024-lockstep-versioning.md)).
 
 Requirement keywords - MUST, MUST NOT, SHOULD, SHOULD NOT, MAY - are used as defined in

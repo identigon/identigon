@@ -42,7 +42,7 @@ dependencies {
     implementation(libs.snakeyaml)
 
     // incognito is driver-agnostic (works against any caller-supplied javax.sql.DataSource; see its
-    // testRuntimeOnly-scoped use of this same artifact for its own Testcontainers tests) -- but
+    // testRuntimeOnly-scoped use of this same artefact for its own Testcontainers tests) -- but
     // effigies' SimpleDataSource concretely resolves a `jdbc:postgresql://...` URL via
     // DriverManager, which needs the driver's own ServiceLoader registration on the runtime
     // classpath to find a driver for that URL at all. runtimeOnly: nothing in effigies' own source
@@ -72,9 +72,9 @@ tasks.test {
 
 // effigies' own `jar` task is deliberately left at its plain default here (no override): it
 // produces a normal thin jar containing only effigies' own classes, which is what gets published
-// below as the real Maven artifact `org.identigon:effigies`. The standalone-runnable *fat* jar is
+// below as the real Maven artefact `org.identigon:effigies`. The standalone-runnable *fat* jar is
 // a separate task, `identigonJar`, below - not an override of `jar` - so a normal thin jar still
-// exists for that coordinate's primary artifact. Publishing the fat jar under this project's own
+// exists for that coordinate's primary artefact. Publishing the fat jar under this project's own
 // plain Maven coordinate (as `jar`'s own output) would be wrong regardless of which task builds
 // it: a consumer resolving `org.identigon:effigies` transitively would get incognito/alterego/
 // SnakeYAML/the Postgres driver twice - once embedded in the jar, once again from this POM's own
@@ -133,7 +133,7 @@ publishing {
             from(components["java"])
             artifactId = "effigies"
             // The standalone fat jar rides along under a `standalone` classifier rather than as the
-            // primary artifact, so a dependency resolver never selects it unless asked for by name
+            // primary artefact, so a dependency resolver never selects it unless asked for by name
             // (docs/decisions/0028-publish-effigies-runnable-jar.md).
             artifact(tasks.named("identigonJar")) {
                 classifier = "standalone"

@@ -176,7 +176,7 @@ the README's requirements.
 
 **Type:** feature - **Importance:** low - **Effort:** high **Project:** alterego
 
-Post-v1 extensibility: distribute new-country dictionaries and strategies as separate artifacts
+Post-v1 extensibility: distribute new-country dictionaries and strategies as separate artefacts
 rather than bundling every country in core.
 
 ## Language-sensitive generation

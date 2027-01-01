@@ -61,7 +61,7 @@ PipelineResult result = IncognitoPipeline.builder()
 `execute()` streams every table in topological order, fabricates the classified columns, translates
 primary keys to fresh surrogates and rewrites foreign keys to match, bulk-loads the target, and
 verifies the result. It returns a `PipelineResult` carrying an `AnonymisationReport` (a DPIA
-artifact). Check `result.success()`: it is `false`, with no exception, if the loaded copy failed
+artefact). Check `result.success()`: it is `false`, with no exception, if the loaded copy failed
 verification.
 
 ### Configuring in YAML

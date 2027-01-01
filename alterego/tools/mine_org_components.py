@@ -33,7 +33,7 @@ Method:
    personal names (John, Smith, Mrs...) dominate the raw frequency table.
 7. Write every surviving token and its distinct-owner-name frequency to
    tools/data-cache/org-components-candidates.tsv, sorted by frequency descending - a small,
-   repeatable, reviewable artifact, not the raw data itself.
+   repeatable, reviewable artefact, not the raw data itself.
 
 Run: python3 tools/mine_org_components.py <path-to-downloaded-opendatadomestic.zip>
 """

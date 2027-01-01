@@ -113,6 +113,6 @@ fictionality net), a self-referential `employee.reports_to` FK, and a `TIMESTAMP
 
 `alterego` vendors small curated dictionaries that ship _inside the JAR_, so its `NOTICE` is
 top-level and packaged into `META-INF`. These fixtures are **test-only**, so the whole set is scoped
-under `benchmarks/` and kept out of the artifact. One addition beyond that model: the **licence
+under `benchmarks/` and kept out of the artefact. One addition beyond that model: the **licence
 URL** is recorded next to the data URL (not just the data provenance). Every fixture is vendored the
 same way, with no exceptions.

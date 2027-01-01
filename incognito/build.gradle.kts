@@ -40,7 +40,7 @@ dependencies {
 
     // Testcontainers for PostgreSQL integration testing (v1.0 Tier-1 engine).
     // 2.x is required for Docker Engine 29.x (older docker-java probes API 1.32, which the daemon
-    // rejects; needs >=1.40). NOTE 2.x renamed the module artifacts (testcontainers-* prefix) and
+    // rejects; needs >=1.40). NOTE 2.x renamed the module artefacts (testcontainers-* prefix) and
     // moved PostgreSQLContainer to package org.testcontainers.postgresql.
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.junit.jupiter)

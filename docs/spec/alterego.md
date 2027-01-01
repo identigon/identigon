@@ -977,7 +977,7 @@ Transformation<String> t = alterego.bind("myapp:nhs-number", nhsNumber).unique()
   intra-record consistency via `context.record()` (section 6); never via static state in the
   strategy.
 - Later (post-v1): a `ServiceLoader`-based mechanism for distributing strategy/dictionary packs as
-  separate artifacts, e.g. additional countries.
+  separate artefacts, e.g. additional countries.
 
 ## 8. Error handling
 
@@ -1035,7 +1035,7 @@ Transformation<String> t = alterego.bind("myapp:nhs-number", nhsNumber).unique()
   not enough visibility.
 - **Both `LICENCE` and `NOTICE` are packaged into `META-INF/` inside the built JAR** (a Gradle task
   on the `jar` task; not automatic) - most consumers receive only the JAR, never the repository, so
-  both files must travel inside the artifact itself, not just sit at the repo root. `README.md`
+  both files must travel inside the artefact itself, not just sit at the repo root. `README.md`
   references both.
 
 ## 10. Testing strategy
