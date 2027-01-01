@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-09-26
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -9,7 +9,7 @@ decision-makers: David Conneely
 ## Context and Problem Statement
 
 ADR-0028 published effigies' thin jar with no sources or javadoc jars, unlike `alterego` and
-`incognito`. Maven Central requires both for every artifact, and a per-module difference in
+`incognito`. Maven Central requires both for every artefact, and a per-module difference in
 publication shape kept the publishing configuration duplicated in three build scripts instead of
 defined once at the root.
 
@@ -30,5 +30,5 @@ and the Release asset set are unchanged.
 ### Consequences
 
 - Good, because the publication shape is uniform and defined in one place.
-- Good, because effigies meets Maven Central's artifact requirements.
+- Good, because effigies meets Maven Central's artefact requirements.
 - Bad, because effigies' public API (`EffigiesCli`) is tiny, so its javadoc jar carries little.

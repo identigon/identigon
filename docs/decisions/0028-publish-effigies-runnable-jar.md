@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-11-17
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -11,7 +11,7 @@ decision-makers: David Conneely
 `effigies/build.gradle.kts` already builds `identigon.jar` - a runnable fat jar (incognito,
 alterego, SnakeYAML, the Postgres driver, and a merged, correctly-attributed `META-INF/LICENCE`, all
 bundled) via plain `./gradlew build`. ADR-0024 already settled that effigies "ships as a runnable
-jar, not a library" - it deliberately has no `publishing {}` block and isn't a Maven artifact like
+jar, not a library" - it deliberately has no `publishing {}` block and isn't a Maven artefact like
 `alterego`/`incognito`. But nothing currently uploads that jar anywhere durable: `main.yml`'s
 `publish` job runs `./gradlew publish`, which is a no-op for effigies (nothing to publish), and
 releases themselves are cut manually (a `build: Release vX.Y.Z` commit bumping the version, tagged
@@ -29,7 +29,7 @@ the effigies CLI jar, not about whether alterego/incognito are published (they a
 - GitHub Release asset only - `gh release upload` attaches a jar to the tagged release. Anonymous,
   unauthenticated HTTPS download; the natural fit for "download and run" quickstart use, but a
   one-off mechanism separate from how alterego/incognito are already distributed.
-- GitHub Packages only (Maven format) - publish effigies as a `publishing {}` artifact the same way
+- GitHub Packages only (Maven format) - publish effigies as a `publishing {}` artefact the same way
   alterego/incognito already are. GPR has no generic/arbitrary-file package type - confirmed against
   GitHub's own docs, only npm, Maven, NuGet, RubyGems and Docker/OCI are supported - so this route
   means giving effigies Maven coordinates for a jar that isn't meant to be a dependency. Consistent
@@ -40,10 +40,10 @@ the effigies CLI jar, not about whether alterego/incognito are published (they a
 
 ## Decision Outcome
 
-Chosen option: "Both", because GitHub Packages gives every artifact a permanent, versioned home
+Chosen option: "Both", because GitHub Packages gives every artefact a permanent, versioned home
 using the mechanism alterego/incognito already use, while a GitHub Release asset solves the "curl it
 and run it, no token" friction that prompted this record - and reusing one build's output for both
-means there is exactly one artifact per version to reason about, not two.
+means there is exactly one artefact per version to reason about, not two.
 
 - **effigies' own `jar` task produces a normal thin jar; the fat jar is assembled at the root.**
   Publishing a fat jar under a plain Maven coordinate would be wrong: a consumer resolving
@@ -54,21 +54,21 @@ means there is exactly one artifact per version to reason about, not two.
   `rootProject.name`, not for the effigies subproject, since it bundles incognito's and alterego's
   classes too - the root is the only scope that can legitimately speak for the whole product, and
   effigies' own build file shouldn't be the one place conflating "effigies-the-component" (now a
-  real, independently-published Maven artifact) with "identigon-the-product". The root task resolves
+  real, independently-published Maven artefact) with "identigon-the-product". The root task resolves
   a detached configuration depending on `project(":effigies")` (incognito and alterego arrive
   transitively, so root never names either directly) and does what effigies' `tasks.jar` block did
   before: `archiveFileName = "identigon.jar"`, the same manifest, the same LICENCE/NOTICE handling.
-  This is root's first buildable artifact - it otherwise applies no `java`/`application` plugin and
+  This is root's first buildable artefact - it otherwise applies no `java`/`application` plugin and
   produces nothing of its own, only a `subprojects { }` block that injects config _into_
   subprojects - but root is already this repo's established home for monorepo-wide facts
-  (`docs/plan/README.md`, `CHANGELOG.md`, `docs/decisions/`), and a monorepo-wide artifact is the
+  (`docs/plan/README.md`, `CHANGELOG.md`, `docs/decisions/`), and a monorepo-wide artefact is the
   same shape of fact.
 - **effigies gains a `publishing {}` block for the thin jar** - a jar + POM under
   `org.identigon:effigies`, no javadoc/sources jars (ADR-0024's rationale for skipping those doesn't
   apply to a bare-jar publish), with an accurate POM (incognito/SnakeYAML/the Postgres driver
   declared as real dependencies) - the same shape alterego/incognito already publish. The fat
   `identigon.jar` is published there too, under that same coordinate with a `standalone` classifier,
-  not as the primary artifact - the standard way to offer a shaded jar alongside a real one without
+  not as the primary artefact - the standard way to offer a shaded jar alongside a real one without
   a dependency resolver ever picking it up by accident.
 - **The same CI run that builds all the jars also copies and renames them** - `alterego.jar`,
   `incognito.jar`, `identigon.jar` (no version in the filename; each release's own asset list is
@@ -82,7 +82,7 @@ means there is exactly one artifact per version to reason about, not two.
   bundling their transitive deps would make them unsafe to depend on via Maven/Gradle, and that
   isn't what they're for.
 - **Integrity: `actions/attest` against the three renamed jars** (a `subject-path` glob), producing
-  a keyless, OIDC-signed, SLSA-shaped provenance attestation per artifact, independent of which
+  a keyless, OIDC-signed, SLSA-shaped provenance attestation per artefact, independent of which
   channel it later reaches. Not `actions/attest-build-provenance`: as of that action's own v4 it is
   a wrapper over `actions/attest`, and its README points new implementations at the latter directly.
   `gh attestation verify <file> -R identigon/identigon` verifies any of them. A plain `SHA256SUMS`
@@ -114,8 +114,8 @@ standalone-jar assembly back into effigies.
 ### Consequences
 
 - Good, because a user gets a working tool with one unauthenticated download, and the library jars
-  gain a second, token-free distribution path too - all from artifacts CI already builds.
-- Good, because a single build feeding both destinations means there is exactly one artifact per
+  gain a second, token-free distribution path too - all from artefacts CI already builds.
+- Good, because a single build feeding both destinations means there is exactly one artefact per
   version to reason about, not two that could silently drift apart.
 - Bad, because it nuances ADR-0024's "effigies... has no `publishing {}` block" consequence note -
   effigies gains one now, though still not as a dependency-consumable library; the boundary ADR-0024

@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-11-17
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -64,7 +64,7 @@ Aliases already use.
 - Bad, because a contributor working purely inside `identigon.github.io` has to look at a different
   repository for the map, the backlog, and the decision record, not their own repo's root -
   mitigated the same way `alterego`/`incognito`/`effigies`' own `README.md` Aliases already are:
-  `identigon.github.io`'s own `README.md` and `AGENTS.md` link directly to the specific artifacts
+  `identigon.github.io`'s own `README.md` and `AGENTS.md` link directly to the specific artefacts
   here.
 - Neutral: this does not fold `identigon.github.io`'s own operational git history, build tooling, or
   deploy workflow into this repo - only its documentation (decisions, backlog). The two remain

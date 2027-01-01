@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-08-09
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -41,7 +41,7 @@ freely without ever touching the engine's determinism or fail-closed guarantees,
   and emits the DPIA report. No inference, no defaults-that-guess.
 - **All authoring lives in Effigies, above the engine.** Effigies _reuses_ the engine's schema
   discovery and policy model, and _owns_ everything judgment-shaped: inference, scaffolding, and the
-  artifact handed to an agent. Its output is a reviewed `policy.yaml`; the run itself is a plain
+  artefact handed to an agent. Its output is a reviewed `policy.yaml`; the run itself is a plain
   incognito execution.
 - **Inference migrates out of incognito into Effigies.** Because inference there was execution-inert
   (fail-closed meant it never assigned a role), moving it changes zero engine behaviour. This pairs
@@ -60,6 +60,6 @@ secrets (credentials, fixed-salt bytes) are injected out-of-band, never written 
   deterministic engine or its reproducibility/fail-closed guarantees.
 - Neutral: a model may participate in _authoring_ a config, but never in _running_ one; the
   `policy.yaml` is the durable, reviewable boundary between the two.
-- Bad, because it costs a second artifact (Effigies) to build and version, and a breaking change to
+- Bad, because it costs a second artefact (Effigies) to build and version, and a breaking change to
   incognito (the removal of `PolicyInferrer` / `autoInfer`), taken as its 2.0. Accepted
   deliberately.

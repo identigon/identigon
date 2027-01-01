@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-08-10
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -72,9 +72,9 @@ removal remains the trigger for the _next_ major once it lands; this ADR does no
 - Bad, because a future breaking change to any one subproject alone still forces a monorepo-wide
   major bump and a new release for all three, even when the other two are themselves unchanged - the
   trade-off lockstep versioning makes deliberately.
-- Neutral: the published artifact coordinates (`org.identigon:alterego`, `org.identigon:incognito`)
+- Neutral: the published artefact coordinates (`org.identigon:alterego`, `org.identigon:incognito`)
   are unaffected; only where their version comes from changes. `effigies` has no published Maven
-  artifact (it ships as a runnable jar, not a library), so this mainly affects the version reported
+  artefact (it ships as a runnable jar, not a library), so this mainly affects the version reported
   by `effigies --version` and the release tag.
 
 <!-- Merged from three near-identical companion records - alterego's ADR-0015, incognito's ADR

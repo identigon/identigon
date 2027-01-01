@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-07-26
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -53,7 +53,7 @@ new dependency, and dropping the framework aligns with the project's zero-depend
 
 ### Consequences
 
-- Good, because no dependency change reaches the published artifact: jqwik was test-scope only and
+- Good, because no dependency change reaches the published artefact: jqwik was test-scope only and
   never in the POM, so consumers are unaffected. No CHANGELOG entry.
 - Bad, because automatic input shrinking to a minimal failing case is lost. Accepted - the converted
   tests assert shape/range/stability invariants where the failing input is already obvious from the

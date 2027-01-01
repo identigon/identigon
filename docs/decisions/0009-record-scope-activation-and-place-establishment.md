@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-07-26
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -49,7 +49,7 @@ inside a real scope, `false` outside any scope, costing no randomness and touchi
 and nothing is fixed yet, they call a shared `computeIfAbsent`-based helper
 (`PlaceCoherence.establish`) that picks a real town from the country's dictionary and fixes both
 `UK_POSTCODE_AREA` and `UK_NATION` from it (ignoring the town's name - only its tags) - so a
-`city()` call afterward is guaranteed a match, not left to consume from an arbitrary or fabricated
+`city()` call afterwards is guaranteed a match, not left to consume from an arbitrary or fabricated
 area. `city()` itself is unaffected: its own output stays derived from its own per-input randomness
 either way.
 

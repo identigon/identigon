@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-11-17
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -52,9 +52,9 @@ has its own contract, not because of any module boundary consideration.
 
 ### Consequences
 
-- Good, because the root-only artifact set (`DOC-MAP.md`, `README.md`, `CHANGELOG.md`,
+- Good, because the root-only artefact set (`DOC-MAP.md`, `README.md`, `CHANGELOG.md`,
   `docs/plan/README.md`) that this structure prescribes for the _whole_ repository in a per-module
-  layout becomes, in effect, the artifact set for _everything_ here - one `docs/decisions/`
+  layout becomes, in effect, the artefact set for _everything_ here - one `docs/decisions/`
   sequence, one `docs/plan/README.md`, one `docs/testing.md` - rather than three parallel copies
   that would need to stay mutually consistent by hand.
 - Good, because a cross-subproject decision (most of `alterego`'s ADRs shape a primitive `incognito`

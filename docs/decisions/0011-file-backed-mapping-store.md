@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-07-26
+date: 2027-01-01
 decision-makers: David Conneely
 ---
 
@@ -13,7 +13,7 @@ collision resolutions, are recorded in the mapping store, so it stays stable on 
 (spec 5.3, README). The only store shipped in v0.1.0 is `InMemoryMappingStore`, which does not
 survive the process - so the promise was only achievable by users writing their own `MappingStore`.
 The zero-runtime-dependency invariant rules out shipping a JDBC/SQLite/Redis store in the core
-artifact.
+artefact.
 
 ## Considered Options
 
@@ -61,4 +61,4 @@ single local file, implemented with the JDK only.
 - Bad, because `open` throwing on a held lock means two `AlterEgo` instances in one process cannot
   share one store file via separate `open` calls - they share the single `FileMappingStore` instance
   instead (it is thread-safe). Documented in Javadoc.
-- Neutral: JDBC- and Redis-backed stores remain deferred as separate artifacts.
+- Neutral: JDBC- and Redis-backed stores remain deferred as separate artefacts.
